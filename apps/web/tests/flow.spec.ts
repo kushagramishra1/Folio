@@ -23,7 +23,9 @@ test("review once across two vacancies", async ({ page: p }) => {
   await field("Client name").fill("Lumina Labs");
   await btn("Save client").click();
   await expect(p.getByRole("dialog")).toHaveCount(0);
-  await expect(p.getByText("Create the first open role for Lumina Labs")).toBeVisible();
+  await expect(
+    p.getByText("Create the first open role for Lumina Labs"),
+  ).toBeVisible();
   for (const [title, required, preferred] of [
     [
       "Frontend Developer",
@@ -44,15 +46,13 @@ test("review once across two vacancies", async ({ page: p }) => {
   await btn("Add resumes").click();
   await p.getByLabel(/Lumina Labs · Frontend/).check();
   await snap("upload");
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Sam Verma.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        "Sam Verma\nsam@example.com\nSkills: Next JS, React, TypeScript, JavaScript, Tailwind CSS, Git, SQL\nProjects: Built a storefront using Next JS and React.\n2023 – Present",
-      ),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "Sam Verma.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "Sam Verma\nsam@example.com\nSkills: Next JS, React, TypeScript, JavaScript, Tailwind CSS, Git, SQL\nProjects: Built a storefront using Next JS and React.\n2023 – Present",
+    ),
+  });
   await btn("Start screening").click();
   await expect(p.getByText("33%", { exact: true })).toBeVisible();
   await btn("Home").click();

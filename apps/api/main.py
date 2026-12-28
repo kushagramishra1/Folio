@@ -24,7 +24,7 @@ import intake, team
 from auth import scope, router as auth
 from documents import validate
 from sandbox import extract, Quarantined
-from scoring import ats, units
+from scoring import ats, units, description_skills
 from reports import export
 
 app = FastAPI(title="Folio", version="1.0")
@@ -258,6 +258,60 @@ def upload(
         return ingest(c, o, u, name, file.filename, data, versions)
 
 
+class UploadOutcome(BaseModel):
+    filename: str
+    document: str | None = None
+    batch: str | None = None
+    duplicate: bool = False
+    error: str | None = None
+
+
+@api.post("/resumes/bulk-upload", status_code=202)
+def bulk_upload(
+    files: list[UploadFile], versions: list[str] = Form(...), s=access
+) -> list[UploadOutcome]:
+    if not 1 <= len(files) <= 100 or not 1 <= len(versions) <= 20:
+        raise HTTPException(422, "Choose 1–100 resumes and 1–20 roles")
+    if sum(f.size or 0 for f in files) > 32 * 1024 * 1024:
+        raise HTTPException(413, "Split this upload into groups under 32 MB")
+    o, u = s
+    with d.engine.connect() as c:
+        for vid in set(versions):
+            v = d.one(c, d.versions, o, vid)
+            role = d.one(c, d.roles, o, v["role"])
+            if (
+                role["state"] != "Open"
+                or role["version"] != v["number"]
+                or d.one(c, d.clients, o, role["client"])["archived"]
+            ):
+                raise HTTPException(409, "A role changed. Refresh and select open roles.")
+    outcomes = []
+    for file in files:
+        filename = (file.filename or "").replace(chr(92), "/").split("/")[-1]
+        name = filename.rsplit(".", 1)[0].strip()
+        try:
+            if not name or len(name) > 150:
+                raise HTTPException(422, "Use a file name between 1 and 150 characters")
+            data = file.file.read(1 + int(os.getenv("MAX_UPLOAD_SIZE_MB", "8")) * 1048576)
+            checked(filename, data)
+            with d.engine.begin() as c:
+                item = ingest(c, o, u, name, filename, data, versions)
+            outcomes.append(UploadOutcome(filename=filename, **item))
+        except HTTPException as exc:
+            outcomes.append(UploadOutcome(filename=filename, error=str(exc.detail)))
+        except (IntegrityError, NoResultFound):
+            outcomes.append(
+                UploadOutcome(filename=filename, error="Record changed. Refresh and retry.")
+            )
+        except (OSError, ValueError):
+            outcomes.append(
+                UploadOutcome(
+                    filename=filename, error="Could not read this file. Check format and retry."
+                )
+            )
+    return outcomes
+
+
 @api.post("/integrations/csv")
 def import_csv(body: intake.Mapping, s=access):
     records = intake.preview(body)
@@ -323,11 +377,16 @@ def control(id: str, action: Literal["retry", "cancel"], s=access):
             ["Failed", "Cancelled"] if action == "retry" else ["Queued", "Parsing", "Matching"]
         ):
             raise HTTPException(409, "Stage changed")
-        c.execute(
+        allowed = (
+            ["Failed", "Cancelled"] if action == "retry" else ["Queued", "Parsing", "Matching"]
+        )
+        updated = c.execute(
             d.jobs.update()
-            .where(d.jobs.c.org == o, d.jobs.c.id == id, d.jobs.c.stage == stage)
+            .where(d.jobs.c.org == o, d.jobs.c.id == id, d.jobs.c.stage.in_(allowed))
             .values(stage="Queued" if action == "retry" else "Cancelled", error="", updated=d.now())
         )
+        if not updated.rowcount:
+            raise HTTPException(409, "Processing finished. Refresh to see the result.")
         d.audit(c, o, u, action, id)
 
 
@@ -536,7 +595,18 @@ def status(s=access):
 
 @api.post("/jobs/analyze-description")
 async def analyze(body: providers.Input, s=access):
-    output = await providers.generate(s[0], body.text)
+    try:
+        output = await providers.generate(s[0], body.text)
+        output["method"] = "Model suggestions"
+    except HTTPException as exc:
+        if exc.status_code not in (429, 502, 503):
+            raise
+        output = {
+            "method": "Local skill scan",
+            "unavailable": exc.detail,
+            "passages": description_skills(body.text),
+            "metrics": {"provider": "dictionary", "version": 1},
+        }
     with d.engine.begin() as c:
         d.audit(c, *s, "Analyzed description", d.uid(), **output["metrics"])
     return output

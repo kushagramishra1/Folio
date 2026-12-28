@@ -1,4 +1,8 @@
 import time, os, datetime as dt
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from sqlalchemy import or_, select
+from sqlalchemy.exc import OperationalError, NoResultFound
 from celery import Celery
 import db as d
 from sandbox import extract, Quarantined
@@ -11,7 +15,7 @@ queue = Celery("folio", broker=os.getenv("CELERY_BROKER_URL", "redis://localhost
 queue.conf.beat_schedule = {"dispatch": {"task": "worker.dispatch", "schedule": 4.0}}
 
 
-def pending():
+def pending(fast=None):
     cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)).isoformat()
     j = d.jobs.c
     with d.engine.begin() as c:
@@ -20,11 +24,14 @@ def pending():
             .where(j.stage.in_(["Parsing", "Matching"]), j.updated < cutoff)
             .values(stage="Queued", updated=d.now())
         )
-        return list(
-            c.execute(
-                d.jobs.select().with_only_columns(j.org, j.id).where(j.stage == "Queued").limit(100)
+        query = select(j.org, j.id).where(j.stage == "Queued")
+        if fast is not None:
+            doc = d.docs.c
+            reusable = or_(doc.filename.ilike("%.txt"), doc.extraction.is_not(None))
+            query = query.join(d.docs, (doc.org == j.org) & (doc.id == j.doc)).where(
+                reusable if fast else ~reusable
             )
-        )
+        return list(c.execute(query.order_by(j.attempt.desc(), j.created).limit(100)))
 
 
 @queue.task
@@ -35,6 +42,10 @@ def dispatch():
 
 @queue.task(name="worker.run", soft_time_limit=150, time_limit=180)
 def run(o, i):
+    process_job(o, i)
+
+
+def process_job(o, i):
     j = d.jobs.c
     with d.engine.begin() as c:
         if not c.execute(
@@ -112,8 +123,33 @@ def run(o, i):
         )
 
 
+def drain(fast, stop):
+    """Keep text and cached work moving while binary parsers run in children."""
+    while not stop.is_set():
+        try:
+            jobs = pending(fast)
+            for args in jobs:
+                if stop.is_set():
+                    return
+                process_job(*args)
+            if not jobs:
+                time.sleep(0.6)
+        except (OperationalError, NoResultFound):
+            # A concurrent reset can remove a claimed job. Re-read the durable queue.
+            time.sleep(1)
+
+
 if __name__ == "__main__":
-    while True:
-        for args in pending():
-            run(*args)
-        time.sleep(1)
+    stop = Event()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        lanes = [pool.submit(drain, fast, stop) for fast in (True, False)]
+        try:
+            while True:
+                for lane in lanes:
+                    if lane.done():
+                        lane.result()
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            stop.set()

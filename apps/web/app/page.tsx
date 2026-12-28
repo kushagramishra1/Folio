@@ -1,4 +1,5 @@
 "use client";
+import { Bulk, type Receipt } from "./bulk";
 import { Csv, Team, Background, type Extract } from "./workflows";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
 import {
@@ -20,8 +21,6 @@ import {
   Download,
   Search,
   X,
-  BookOpen,
-  Check,
   Building2,
 } from "lucide-react";
 import {
@@ -134,17 +133,11 @@ const menu = [
   "Team",
   "Integrations",
   "Settings",
+  "Demo guide",
   "Help",
 ];
-const tabs = [
-  "Home",
-  "Screening",
-  "Shortlist",
-  "ATS checker",
-  "Activity",
-  "Demo guide",
-];
-const icons = [Layers, Users, Bookmark, ScanText, History, BookOpen];
+const tabs = ["Home", "Screening", "Shortlist", "ATS checker", "Activity"];
+const icons = [Layers, Users, Bookmark, ScanText, History];
 const fields = [
   "Location",
   "Work mode",
@@ -206,7 +199,10 @@ function Modal({
     <dialog
       className={wide ? "drawer" : ""}
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
       aria-label={title}
     >
       <div className="row">
@@ -323,11 +319,11 @@ function Folio() {
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState("All candidates"),
     [selected, setSelected] = useState<string[]>([]),
-    [checked, setChecked] = useState<string[]>([]),
+    [receipt, setReceipt] = useState<Receipt>(),
     [blind, setBlind] = useState(false),
     [text, setText] = useState(""),
     [ats, setAts] = useState<ATS>(),
-    [files, setFiles] = useState<File[]>([]),
+    [notice, setNotice] = useState(""),
     [sort, setSort] = useState("Recent"),
     [offset, setOffset] = useState(0),
     [clientId, setClientId] = useState(""),
@@ -335,11 +331,17 @@ function Folio() {
     [extra, setExtra] = useState(false);
   function readUrl() {
     setTestFilter("All evidence");
+    setNotice("");
+    setOffset(0);
+    setSelected([]);
+    setFilter("All candidates");
+    setQ("");
     const p = new URLSearchParams(location.search);
     setPage(p.get("view") || "Home");
     setRid(p.get("role") || "");
     setModal("");
-    setSelected([]);
+    setClientId("");
+    setError("");
   }
   useEffect(() => {
     setToken(sessionStorage.token || "");
@@ -352,11 +354,6 @@ function Folio() {
   function go(view: string, id = rid) {
     history.pushState(null, "", "?" + new URLSearchParams({ view, role: id }));
     readUrl();
-    setFilter("All candidates");
-    setQ("");
-    setOffset(0);
-    setClientId("");
-    setError("");
     window.scrollTo(0, 0);
   }
   function open(m: string, id = "") {
@@ -409,7 +406,7 @@ function Folio() {
     setModal("");
     setAts(undefined);
     setText("");
-    setFiles([]);
+    setReceipt(undefined);
     queryClient.clear();
     go("Home", "");
   }
@@ -443,7 +440,7 @@ function Folio() {
     setOrg(id);
     setAts(undefined);
     setText("");
-    setFiles([]);
+    setReceipt(undefined);
     go("Home", "");
   }
   async function act(fn: () => Promise<unknown>, close = true) {
@@ -478,6 +475,9 @@ function Folio() {
     </button>
   );
   const [link, setLink] = useState("");
+  const [exportIds, setExportIds] = useState<string[]>([]);
+  const [analysisLabel, setAnalysisLabel] = useState("");
+  useEffect(() => setAnalysisLabel(""), [modal, org]);
   const [testFilter, setTestFilter] = useState("All evidence");
   const [shared, setShared] = useState<
     {
@@ -631,8 +631,8 @@ function Folio() {
   const role = byId(roles, rid) || active[0] || roles[0];
   const version = (r: Role) =>
     versions.find((v) => v.role === r.id && v.number === r.version)!;
-  const result = (a: Application) =>
-    results.filter((r) => r.application === a.id).at(-1);
+  const latest = new Map(results.map((r) => [r.application, r]));
+  const result = (a: Application) => latest.get(a.id);
   const doc = (a: Application) => byId(documents, a.doc);
   const name = (x: Doc) => (blind ? "ID " + x.id.slice(0, 7) : x.name);
   const current = byId(apps, focus);
@@ -674,7 +674,9 @@ function Folio() {
     .filter(
       (a) =>
         (filter === "All candidates" || a.status === filter) &&
-        search(name(doc(a)) + " " + result(a)?.report.matched.join(" ")),
+        search(
+          name(doc(a)) + " " + (result(a)?.report.matched.join(" ") || ""),
+        ),
     )
     .sort((a, b) =>
       sort === "Name"
@@ -684,22 +686,38 @@ function Folio() {
             (result(a)?.report.overall.pct ?? -1)
           : b.created.localeCompare(a.created),
     );
-  const upload = () => {
-    setChecked(role && active.includes(role) ? [role.id] : []);
-    setFiles([]);
-    open("Add resumes");
-  };
+  const upload = () => open("Add resumes");
+  const bulk = () => open("Bulk screening");
+  const tracked =
+    receipt?.org === org
+      ? d.jobs.filter((j) => receipt.ids.includes(j.id))
+      : [];
+  const processing = tracked.filter((j) =>
+    ["Queued", "Parsing", "Matching"].includes(j.stage),
+  );
+  const problems = tracked.filter((j) =>
+    ["Failed", "Cancelled", "Needs review"].includes(j.stage),
+  );
+  const completed = tracked.filter((j) => j.stage === "Completed");
   const create = () =>
     open(clients.some((c) => !c.archived) ? "Create role" : "Add client");
   const tools = (
     <div className="row actions">
-      <button className="green" onClick={active.length ? upload : create}>
-        <Upload />
-        Add resumes
-      </button>
+      {active.length > 0 && (
+        <>
+          <button className="green" onClick={upload}>
+            <Upload />
+            Add resumes
+          </button>
+          <button onClick={bulk}>
+            <Layers />
+            Bulk screening
+          </button>
+        </>
+      )}
       <button onClick={create}>
         <Plus />
-        Create role
+        {clients.some((c) => !c.archived) ? "Create role" : "Add client"}
       </button>
     </div>
   );
@@ -728,9 +746,47 @@ function Folio() {
   const toggle = (ids: string[], id: string) =>
     ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
   const exportRows = (ids: string[]) => {
-    setSelected(ids);
+    setExportIds(ids);
     open("Export report");
   };
+  const readyIds = exportIds.filter((id) => latest.has(id));
+  async function screenSelected(targets: string[]) {
+    if (!targets.length || targets.length > 20)
+      throw Error("Choose 1–20 open roles.");
+    const docs = apps.filter((a) => selected.includes(a.id)).map((a) => a.doc);
+    const ids: string[] = [];
+    let accepted = 0;
+    for (let i = 0; i < docs.length; i += 100) {
+      const response = await request<{
+        batches: (string | null)[];
+        accepted_applications: number;
+      }>(
+        "/screening/multi-role",
+        {
+          resume_version_ids: docs.slice(i, i + 100),
+          role_version_ids: targets.map((id) => version(byId(roles, id)).id),
+        },
+        "",
+        crypto.randomUUID(),
+      );
+      accepted += response.accepted_applications;
+      ids.push(...response.batches.filter((id): id is string => !!id));
+    }
+    setReceipt({
+      org,
+      ids,
+      roles: targets,
+      accepted: docs.length,
+      duplicates: docs.length,
+    });
+    if (targets[0] !== role.id) go("Screening", targets[0]);
+    setNotice(
+      accepted
+        ? accepted + " applications queued for screening"
+        : "These applications are already up to date.",
+    );
+    setSelected([]);
+  }
   const jobs = d.jobs.filter((j) => j.stage !== "Completed");
   const activity = (id?: string) => (
     <>
@@ -777,6 +833,7 @@ function Folio() {
         onChange={(e) => {
           setQ(e.target.value);
           setOffset(0);
+          setSelected([]);
         }}
       />
     </div>
@@ -858,9 +915,16 @@ function Folio() {
         })}
         {!active.length && (
           <div className="empty">
-              <h3>{clients.some(c=>!c.archived)?'Create the first open role for '+clients.find(c=>!c.archived)?.name:'Start with a client and an open role'}</h3>
+            <h3>
+              {clients.some((c) => !c.archived)
+                ? "Create the first open role for " +
+                  clients.find((c) => !c.archived)?.name
+                : "Start with a client and an open role"}
+            </h3>
             <div className="row wrap">
-              <button onClick={() => open("Add client")}>Add client</button>
+              {clients.some((c) => !c.archived) && (
+                <button onClick={() => open("Add client")}>Add client</button>
+              )}
               <button onClick={() => go("Demo guide")}>
                 Explore fictional data
               </button>
@@ -975,10 +1039,18 @@ function Folio() {
         >
           <Download />
         </button>
-        <button className="green" onClick={upload}>
-          <Upload />
-          Add resumes
-        </button>
+        {active.length > 0 && (
+          <>
+            <button onClick={bulk}>
+              <Layers />
+              Bulk screening
+            </button>
+            <button className="green" onClick={upload}>
+              <Upload />
+              Add resumes
+            </button>
+          </>
+        )}
       </div>
       {extra && (
         <div className="row wrap">
@@ -997,6 +1069,7 @@ function Folio() {
             onChange={(e) => {
               setFilter(e.target.value);
               setOffset(0);
+              setSelected([]);
             }}
           >
             {["All candidates", ...stages].map((x) => (
@@ -1017,6 +1090,7 @@ function Folio() {
             onChange={(e) => {
               setTestFilter(e.target.value);
               setOffset(0);
+              setSelected([]);
             }}
           >
             {[
@@ -1041,7 +1115,10 @@ function Folio() {
           </button>
           <button
             onClick={() => open("Compare")}
-            disabled={selected.length < 2}
+            disabled={
+              selected.length < 2 ||
+              selected.some((id) => !result(byId(apps, id)))
+            }
           >
             Compare
           </button>
@@ -1056,26 +1133,19 @@ function Folio() {
               Share shortlist
             </button>
           )}
-          <button
-            onClick={() =>
-              act(async () => {
-                await request(
-                  "/screening/multi-role",
-                  {
-                    resume_version_ids: apps
-                      .filter((a) => selected.includes(a.id))
-                      .map((a) => a.doc),
-                    role_version_ids: [version(role).id],
-                  },
-                  "",
-                  crypto.randomUUID(),
-                );
-                setSelected([]);
-              })
-            }
-          >
-            Rescreen v{role.version}
-          </button>
+          {active.includes(role) && (
+            <button
+              disabled={busy}
+              onClick={() => act(() => screenSelected([role.id]))}
+            >
+              Rescreen v{role.version}
+            </button>
+          )}
+          {active.some((r) => r.id !== role.id) && (
+            <button onClick={() => open("Screen for other roles")}>
+              Screen for other roles
+            </button>
+          )}
           <button onClick={() => setSelected([])}>Clear</button>
         </div>
       )}
@@ -1089,6 +1159,7 @@ function Folio() {
                 onClick={() => {
                   setFilter(x);
                   setOffset(0);
+                  setSelected([]);
                 }}
               >
                 {x}
@@ -1465,7 +1536,7 @@ function Folio() {
                                     : result(a)?.report.overall.pct + "%"}
                                 </button>
                               ) : (
-                                r.state === "Open" && (
+                                active.includes(r) && (
                                   <button
                                     onClick={() =>
                                       open("Assign role", x.id + ":" + r.id)
@@ -1595,13 +1666,15 @@ function Folio() {
   );
   const reviewForm = (decision = false) => (
     <form
-      onSubmit={submit(async (f) =>
-        request("/applications/" + current.id, {
+      onSubmit={submit(async (f) => {
+        await request("/applications/" + current.id, {
           revision: current.revision,
           result: result(current)?.id || "",
           ...Object.fromEntries(f),
-        }),
-      )}
+        });
+        setSelected((ids) => ids.filter((id) => id !== current.id));
+        if (!decision) setSection("History");
+      }, decision)}
     >
       {decision ? (
         <>
@@ -1730,15 +1803,14 @@ function Folio() {
           {Object.keys(result(current)?.report.items || {}).map((skill) => (
             <form
               key={skill}
-              onSubmit={submit(
-                (f) =>
-                  request("/applications/" + current.id, {
-                    revision: current.revision,
-                    reason: f.get("reason"),
-                    action: "Question",
-                  }),
-                false,
-              )}
+              onSubmit={submit(async (f) => {
+                await request("/applications/" + current.id, {
+                  revision: current.revision,
+                  reason: f.get("reason"),
+                  action: "Question",
+                });
+                setSection("History");
+              }, false)}
             >
               <label>
                 {skill}
@@ -1812,6 +1884,7 @@ function Folio() {
   const values = (fields: string[], f: FormData) =>
     Object.fromEntries(fields.map((k) => [k, f.get(k)]));
   const close = () => {
+    if (busy) return;
     setModal("");
     setError("");
   };
@@ -1859,6 +1932,68 @@ function Folio() {
       </header>
       <main>
         {!modal && warning}
+        {notice && !modal && (
+          <p className="atsbox" role="status">
+            {notice}
+          </p>
+        )}
+        {receipt?.org === org &&
+          ["Home", "Screening", "Talent pool"].includes(page) && (
+            <section aria-label="Screening progress" className="panel pad">
+              <div className="row wrap">
+                <b>Latest screening</b>
+                <span>
+                  {receipt.accepted} {receipt.accepted === 1 ? "file" : "files"}{" "}
+                  accepted · {receipt.roles.length}{" "}
+                  {receipt.roles.length === 1 ? "role" : "roles"} ·{" "}
+                  {receipt.duplicates} existing files reused
+                </span>
+                <button
+                  className="plain end"
+                  aria-label="Dismiss progress"
+                  onClick={() => setReceipt(undefined)}
+                >
+                  <X />
+                </button>
+              </div>
+              <div role="status">
+                {receipt.ids.length === 0
+                  ? "All results already available"
+                  : completed.length +
+                    " completed · " +
+                    processing.length +
+                    " processing · " +
+                    problems.length +
+                    " need attention"}
+              </div>
+              {tracked.length > 0 && (
+                <progress
+                  aria-label="Finished jobs"
+                  value={completed.length + problems.length}
+                  max={receipt.ids.length}
+                />
+              )}
+              <div className="row wrap">
+                {receipt.roles.map((id) => (
+                  <button
+                    className="plain"
+                    key={id}
+                    onClick={() => go("Screening", id)}
+                  >
+                    {byId(roles, id)?.title}
+                  </button>
+                ))}
+                {page !== "Talent pool" && (
+                  <button onClick={() => go("Talent pool")}>
+                    View role matrix
+                  </button>
+                )}
+                {problems.length > 0 && page !== "Home" && (
+                  <button onClick={() => go("Home")}>Review issues</button>
+                )}
+              </div>
+            </section>
+          )}
         {page === "Reports" &&
           d.shares.map((x) => (
             <div className="panel pad row" key={x.id}>
@@ -2006,7 +2141,10 @@ function Folio() {
                   <textarea
                     name="Description"
                     defaultValue={edited?.details.Description}
-                    onChange={() => setPassages([])}
+                    onChange={() => {
+                      setPassages([]);
+                      setAnalysisLabel("");
+                    }}
                   />
                 </label>
                 <small>
@@ -2020,16 +2158,25 @@ function Folio() {
                       "Description",
                     );
                     void act(async () => {
-                      const out = await request<{ passages: typeof passages }>(
-                        "/jobs/analyze-description",
-                        { text },
-                      );
+                      const out = await request<{
+                        passages: typeof passages;
+                        method: string;
+                        unavailable?: string;
+                      }>("/jobs/analyze-description", { text });
                       setPassages(out.passages);
+                      setAnalysisLabel(
+                        out.method +
+                          " · " +
+                          out.passages.length +
+                          " suggestions" +
+                          (out.unavailable ? " · AI unavailable" : ""),
+                      );
                     }, false);
                   }}
                 >
                   Analyze description
                 </button>
+                {analysisLabel && <p role="status">{analysisLabel}</p>}
                 {passages.map((p, i) => (
                   <div key={i} className="entry">
                     <b>
@@ -2046,7 +2193,24 @@ function Folio() {
                               e.currentTarget.form!.elements.namedItem(
                                 k,
                               ) as HTMLInputElement;
-                            input.value = [input.value, p.term]
+                            const other =
+                              e.currentTarget.form!.elements.namedItem(
+                                k === "required" ? "preferred" : "required",
+                              ) as HTMLInputElement;
+                            const different = (s: string) =>
+                              s.trim().toLowerCase() !==
+                              p.term.trim().toLowerCase();
+                            other.value = other.value
+                              .split(/[,\n]/)
+                              .filter(different)
+                              .join(", ");
+                            input.value = [
+                              input.value
+                                .split(/[,\n]/)
+                                .filter(different)
+                                .join(", "),
+                              p.term,
+                            ]
                               .filter(Boolean)
                               .join(", ");
                           }}
@@ -2085,90 +2249,23 @@ function Folio() {
               {save(edited ? "Save new version" : "Save role")}
             </form>
           )}
-          {modal === "Add resumes" && (
-            <form
-              onSubmit={submit(async (f) => {
-                const pasted = String(f.get("text")).trim(),
-                  n = String(f.get("name")).trim();
-                if (
-                  !checked.length ||
-                  (!files.length && !pasted) ||
-                  (pasted && !n)
-                )
-                  throw Error("Select a role and files or named text.");
-                const failed: File[] = [];
-                const errors: string[] = [];
-                for (const file of [
-                  ...files,
-                  ...(pasted ? [new File([pasted], n + ".txt")] : []),
-                ]) {
-                  const body = new FormData();
-                  body.append("file", file);
-                  body.append("name", file.name.replace(/\.[^.]+$/, ""));
-                  checked.forEach((id) =>
-                    body.append("versions", version(byId(roles, id)).id),
-                  );
-                  try {
-                    await request("/resumes/upload", body);
-                  } catch (e) {
-                    failed.push(file);
-                    errors.push(file.name + ": " + (e as Error).message);
-                  }
-                }
-                if (errors.length) {
-                  setFiles(failed);
-                  const area = document.querySelector<HTMLTextAreaElement>(
-                    "dialog textarea[name=text]",
-                  );
-                  if (area) area.value = "";
-                  setError(errors.join(" · "));
-                  await data.refetch();
-                  throw Error(errors.join(" · "));
-                }
-                go("Screening", checked[0]);
-              })}
-            >
-              <h3>Target roles</h3>
-              {active.map((r) => (
-                <label className="row" key={r.id}>
-                  <input
-                    type="checkbox"
-                    checked={checked.includes(r.id)}
-                    onChange={() => setChecked(toggle(checked, r.id))}
-                  />
-                  {byId(clients, r.client).name} · {r.title}
-                </label>
-              ))}
-              <label
-                className="drop"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setFiles([...e.dataTransfer.files]);
-                }}
-              >
-                Drop files or browse
-                <input
-                  type="file"
-                  multiple
-                  accept=".txt,.pdf,.docx,.jpg,.jpeg,.png"
-                  onChange={(e) => setFiles([...(e.target.files || [])])}
-                />
-                <small>
-                  {files.map((f) => f.name).join(", ") ||
-                    "PDF, DOCX, TXT, JPG, PNG · 8 MB each"}
-                </small>
-              </label>
-              <label>
-                Candidate name for pasted text
-                <input name="name" />
-              </label>
-              <label>
-                Paste resume
-                <textarea name="text" />
-              </label>
-              {save("Start screening")}
-            </form>
+          {["Bulk screening", "Add resumes"].includes(modal) && (
+            <Bulk
+              org={org}
+              roles={active.map((r) => ({
+                id: r.id,
+                version: version(r).id,
+                label: byId(clients, r.client).name + " · " + r.title,
+              }))}
+              initial={active.includes(role) ? role.id : ""}
+              upload={(body) => request("/resumes/bulk-upload", body)}
+              refresh={() => data.refetch()}
+              lock={setBusy}
+              finish={(value) => {
+                setReceipt(value);
+                go("Screening", value.roles[0]);
+              }}
+            />
           )}
           {modal === "Candidate profile" && profileView}
           {modal === "Confirm decision" && reviewForm(true)}
@@ -2226,13 +2323,38 @@ function Folio() {
               )}
             </>
           )}
+          {modal === "Screen for other roles" && (
+            <form
+              onSubmit={submit(async (f) =>
+                screenSelected(f.getAll("target").map(String)),
+              )}
+            >
+              <p>
+                Reuse {selected.length} selected resumes. Existing applications
+                and decisions stay unchanged.
+              </p>
+              {active
+                .filter((r) => r.id !== role.id)
+                .map((r) => (
+                  <label className="row" key={r.id}>
+                    <input type="checkbox" name="target" value={r.id} />
+                    {byId(clients, r.client).name} · {r.title}
+                  </label>
+                ))}
+              <label className="row">
+                <input type="checkbox" required />I have permission to reuse
+                these resumes for the selected roles.
+              </label>
+              {save("Confirm screening")}
+            </form>
+          )}
           {modal === "Export report" && (
             <form
               onSubmit={submit(async (f) =>
                 request(
                   "/reports/generate",
                   {
-                    ids: selected,
+                    ids: readyIds,
                     format: f.get("format"),
                     anonymous: f.has("anonymous"),
                   },
@@ -2240,7 +2362,13 @@ function Folio() {
                 ),
               )}
             >
-              <p>{selected.length} applications</p>
+              <p>{readyIds.length} applications ready to export</p>
+              {exportIds.length > readyIds.length && (
+                <p>
+                  {exportIds.length - readyIds.length} excluded because they
+                  have no screening result yet.
+                </p>
+              )}
               <label>
                 Format
                 <select name="format">
@@ -2253,7 +2381,7 @@ function Folio() {
                 <input type="checkbox" name="anonymous" defaultChecked />
                 Anonymize names
               </label>
-              {save("Download")}
+              {readyIds.length > 0 && save("Download")}
             </form>
           )}
           {modal === "Assign role" && (

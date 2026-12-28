@@ -7,6 +7,12 @@ Empty workspace. Parent instructions identify a separate Kryntel repository.
 
 ## Engineering report
 
+### Recruiter workflow follow-up
+
+Bulk screening now accepts multiple files and roles in a single workflow. The client submits bounded multipart groups and displays real job counts. Recruiters can remove bad files, retry remaining files, export ready results and reuse selected documents across vacancies. The optional job-description assistant has a labeled local dictionary mode when model access is unavailable. See the [recruiter verification log](recruiter-qa.md) for test cases and screenshots.
+
+The subsequent backend test run passed 14 tests, including a real local worker cold start and multipart replay. The original checks below describe the initial delivery. All local accounts in these tests are synthetic workspace administrators exercising recruiter actions. Assigned recruiter permissions and external service connections remain outside this verification.
+
 This is a local synthetic demo. Do not upload identifiable applicant data. No deployment or external messaging was performed. The original private Site remains unchanged. Source reference commit a1ed5a3144c7ba6daab8b6bc8115bafe8450a613 was inspected in an ignored checkout. The original test.cjs reported 77 checks passed against the original source. That count is separate from application tests.
 
 ### Implementation map

@@ -265,3 +265,62 @@ nav {
 .tiles + .toolbar {
   margin-top: 34px;
 }
+.bulkFields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.bulkFields summary {
+  cursor: pointer;
+  color: var(--g);
+  font-weight: 600;
+  padding-top: 10px;
+}
+.roleChoices,
+.fileList {
+  max-height: 155px;
+  overflow: auto;
+}
+.roleChoices label {
+  margin: 10px 0;
+}
+.fileList .row {
+  border-bottom: 1px solid var(--b);
+  overflow-wrap: anywhere;
+}
+.fileList .badFile {
+  color: #902c28;
+}
+.bulkFields .drop {
+  margin: 12px 0;
+  padding: 14px;
+  cursor: pointer;
+}
+.bulkFields h3 {
+  margin: 14px 0;
+}
+.bulkFields input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  clip-path: inset(50%);
+}
+.bulkFields .drop:focus-within {
+  outline: 3px solid var(--g);
+  outline-offset: 2px;
+}
+.bulkFields .drop .row {
+  color: var(--g);
+  font-weight: 600;
+}
+.bulkFields .atsbox {
+  margin: 14px 0;
+}
+.bulkFields .row {
+  flex-wrap: wrap;
+}
+.bulkFields .row input[type="checkbox"] {
+  flex-shrink: 0;
+}

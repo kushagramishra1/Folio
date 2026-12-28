@@ -344,6 +344,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resumes/bulk-upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Upload */
+        post: operations["bulk_upload_api_v1_resumes_bulk_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/csv": {
         parameters: {
             query?: never;
@@ -586,6 +603,13 @@ export interface components {
             /** Role Version Ids */
             role_version_ids: string[];
         };
+        /** Body_bulk_upload_api_v1_resumes_bulk_upload_post */
+        Body_bulk_upload_api_v1_resumes_bulk_upload_post: {
+            /** Files */
+            files: string[];
+            /** Versions */
+            versions: string[];
+        };
         /** Body_checkfile_api_v1_ats_check_post */
         Body_checkfile_api_v1_ats_check_post: {
             /** File */
@@ -749,6 +773,22 @@ export interface components {
         Text: {
             /** Text */
             text: string;
+        };
+        /** UploadOutcome */
+        UploadOutcome: {
+            /** Filename */
+            filename: string;
+            /** Document */
+            document?: string | null;
+            /** Batch */
+            batch?: string | null;
+            /**
+             * Duplicate
+             * @default false
+             */
+            duplicate: boolean;
+            /** Error */
+            error?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1433,6 +1473,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_upload_api_v1_resumes_bulk_upload_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-workspace": string;
+                authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_bulk_upload_api_v1_resumes_bulk_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOutcome"][];
                 };
             };
             /** @description Validation Error */

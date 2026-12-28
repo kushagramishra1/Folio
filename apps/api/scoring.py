@@ -153,6 +153,33 @@ def evidence(text, skill, prepared=None):
     return sorted(hits, key=lambda h: h["context"] != "applied")
 
 
+def description_skills(text):
+    """Return explicit dictionary mentions for human calibration without inferring priority."""
+    prepared = prepare(text)
+    matches = []
+    for group in groups:
+        for hit in evidence(text, group[0], prepared):
+            if hit["context"] not in ("negative", "learning"):
+                matches.append(hit)
+    found = {}
+    for hit in sorted(matches, key=lambda x: (x["start"], -x["end"])):
+        if hit["skill"] in found:
+            continue
+        if any(h["start"] <= hit["start"] and h["end"] >= hit["end"] for h in found.values()):
+            continue
+        found[hit["skill"]] = hit
+    return [
+        dict(
+            kind="Review",
+            term=h["term"],
+            quote=text[
+                max(text.rfind("\n", 0, h["start"]) + 1, h["start"] - 100) : h["end"] + 100
+            ].split("\n")[0],
+        )
+        for h in found.values()
+    ]
+
+
 def score(text, role, readable=True):
     required = units(role["required"])
     preferred = [

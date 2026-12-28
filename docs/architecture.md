@@ -64,6 +64,12 @@ flowchart LR
   Extraction --> ApplicationB --> ResultB
 ~~~
 
+### Bulk intake
+
+POST /api/v1/resumes/bulk-upload accepts multipart files and versions fields. A request supports 1–100 files and 1–20 current open role versions, with a 32 MB total cap. The browser groups uploads into requests of up to 25 files or 24 MB and limits each file to 8 MB. The server checks access to every target before ingesting a file. Its ordered response gives a document ID, duplicate flag and optional job ID for each accepted file, or a per-file error. Repeating an upload reuses the workspace content hash and existing results. A duplicate can create applications for new roles. The local worker processes text and cached extractions separately from new binary files.
+
+When inference is unavailable the job description tool returns local dictionary mentions with source excerpts. Recruiters choose which to add as required or preferred. The scan does not assign priority or infer missing terms.
+
 ## Evidence and agents
 
 ~~~mermaid
