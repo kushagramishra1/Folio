@@ -1,0 +1,267 @@
+main {
+  padding-bottom: 54px;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+button,
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #148364;
+}
+button svg {
+  width: 17px;
+  height: 17px;
+}
+nav select,
+.row select {
+  width: auto;
+  margin: 0;
+  max-width: 160px;
+}
+nav select {
+  font-size: 12px;
+  max-width: 132px;
+  padding: 8px;
+}
+.pad {
+  padding: 22px;
+}
+.stack {
+  display: grid;
+  gap: 14px;
+}
+.avatar {
+  background: #e5edfc;
+  color: #31568c;
+}
+.auth {
+  max-width: 472px;
+  margin: 6vh auto;
+}
+.drawer {
+  margin: 0 0 0 auto;
+  max-height: 100dvh;
+  height: 100dvh;
+  width: min(700px, 100%);
+  border-radius: 18px 0 0 18px;
+}
+.error {
+  color: #87272a;
+  background: #ffeded;
+  padding: 12px;
+  border-radius: 10px;
+}
+.drop {
+  border: 2px dashed #97c0ae;
+  padding: 24px;
+  border-radius: 14px;
+  background: #f6fbf8;
+}
+.hero select {
+  font-size: 13px;
+  max-width: 290px;
+}
+h1,
+h2,
+.entry {
+  overflow-wrap: anywhere;
+}
+.menu {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+}
+.tabs button {
+  flex-shrink: 0;
+}
+.menu button {
+  justify-content: start;
+}
+.empty {
+  text-align: center;
+  padding: 38px;
+  color: #536860;
+}
+dialog h2 {
+  font-size: 21px;
+}
+dialog .tabs {
+  padding: 0;
+}
+dialog table {
+  white-space: normal;
+}
+label.row {
+  font-weight: 400;
+}
+textarea {
+  min-height: 96px;
+}
+.hero .actions {
+  margin-top: 20px;
+}
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+.split label {
+  min-width: 0;
+}
+.hero h1 {
+  max-width: 720px;
+}
+.big {
+  font-size: 28px;
+  font-weight: 600;
+}
+.busy {
+  height: 160px;
+  background: #e1f3eb;
+  border-radius: 18px;
+  margin-top: 28px;
+  padding: 30px;
+}
+nav {
+  gap: 12px;
+}
+.entry:last-child {
+  border: 0;
+}
+.row > div {
+  min-width: 0;
+}
+.tools {
+  margin: 18px 0;
+}
+.initial {
+  background: #f9e7d8;
+  color: #944818;
+}
+.toolbar {
+  margin: 22px 0;
+}
+.small {
+  font-size: 12px;
+}
+.wideText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 220px;
+}
+@media (max-width: 1150px) {
+  nav {
+    gap: 5px;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  nav button svg {
+    display: none;
+  }
+  nav select {
+    max-width: 100px;
+  }
+  .hide {
+    display: none;
+  }
+}
+@media (max-width: 870px) {
+  nav {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+  nav button {
+    height: 38px;
+  }
+  .wide {
+    display: none;
+  }
+  .hero {
+    background-size: auto 110px;
+    padding-bottom: 100px;
+    background-position: right bottom;
+  }
+  .hero .row {
+    gap: 6px;
+  }
+  .split {
+    grid-template-columns: 1fr;
+  }
+  td:first-child,
+  th:first-child {
+    padding-left: 8px;
+  }
+  td:last-child {
+    padding-right: 6px;
+  }
+  .hero select {
+    max-width: 100%;
+  }
+  .pad,
+  dialog {
+    padding: 16px;
+  }
+  .menu {
+    gap: 5px;
+  }
+  .wideText {
+    max-width: 120px;
+  }
+  .hero h1 {
+    font-size: 26px;
+  }
+  nav .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .hero .actions button {
+    padding: 10px;
+  }
+  nav button {
+    padding: 4px;
+  }
+  .row.wrap {
+    row-gap: 10px;
+  }
+}
+@media print {
+  header,
+  button {
+    display: none;
+  }
+  dialog {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+}
+.tiles .tile {
+  margin: 0;
+}
+.tiles .tile:nth-child(2) .tileicon {
+  background: #ebf2ff;
+  color: #3962a2;
+}
+.tiles .tile:nth-child(3) .tileicon {
+  background: #fff3d9;
+  color: #865900;
+}
+.tiles .big {
+  font-size: 23px;
+}
+.hero .actions {
+  margin-top: 12px;
+}
+.tiles + .toolbar {
+  margin-top: 34px;
+}

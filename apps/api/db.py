@@ -1,0 +1,179 @@
+import os, uuid, datetime as dt
+from dotenv import load_dotenv
+from sqlalchemy import (
+    Column,
+    String,
+    Integer,
+    JSON,
+    LargeBinary,
+    Table,
+    MetaData,
+    ForeignKey,
+    ForeignKeyConstraint,
+    UniqueConstraint,
+    create_engine,
+    event,
+)
+
+load_dotenv()
+local = os.getenv("ENVIRONMENT", "local") == "local"
+url = os.getenv("DATABASE_URL", "sqlite:///folio.db" if local else "")
+if not local and not url.startswith("postgresql"):
+    raise RuntimeError("PostgreSQL required")
+engine = create_engine(
+    url.replace("postgresql://", "postgresql+psycopg://"),
+    connect_args={"check_same_thread": False, "timeout": 30} if url.startswith("sqlite") else {},
+)
+if engine.dialect.name == "sqlite":
+
+    @event.listens_for(engine, "connect")
+    def setup(c, _):
+        c.execute("PRAGMA foreign_keys=ON")
+        c.execute("PRAGMA journal_mode=WAL")
+
+
+meta = MetaData()
+
+
+def uid():
+    return str(uuid.uuid4())
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc).isoformat()
+
+
+def field(name, kind=String, **kw):
+    return Column(name, kind, nullable=False, **kw)
+
+
+def table(name, *fields, tenant=True):
+    return Table(
+        name,
+        meta,
+        field("id", primary_key=True, default=uid),
+        field("created", default=now, index=True),
+        *(
+            [
+                Column("org", String, ForeignKey("organizations.id"), nullable=False, index=True),
+                UniqueConstraint("org", "id"),
+            ]
+            if tenant
+            else []
+        ),
+        *fields,
+    )
+
+
+def ref(col, parent):
+    return ForeignKeyConstraint(["org", col], [parent.c.org, parent.c.id])
+
+
+organizations = table("organizations", field("name"), tenant=False)
+users = table("users", field("email", unique=True), field("password"), tenant=False)
+sessions = table("sessions", field("actor"), field("expires"), tenant=False)
+members = table(
+    "members", field("actor", index=True), field("access"), UniqueConstraint("org", "actor")
+)
+clients = table(
+    "clients", field("name"), field("details", JSON), field("archived", Integer, default=0)
+)
+roles = table(
+    "roles",
+    field("client"),
+    ref("client", clients),
+    field("version", Integer),
+    field("title"),
+    field("state"),
+    field("details", JSON),
+)
+versions = table(
+    "versions",
+    field("role"),
+    ref("role", roles),
+    field("number", Integer),
+    field("criteria", JSON),
+    UniqueConstraint("org", "role", "number"),
+)
+docs = table(
+    "documents",
+    field("digest"),
+    field("name"),
+    field("filename"),
+    field("source"),
+    field("original", LargeBinary),
+    Column("extraction", JSON),
+    UniqueConstraint("org", "digest"),
+)
+apps = table(
+    "applications",
+    field("doc"),
+    ref("doc", docs),
+    field("role"),
+    ref("role", roles),
+    field("status", index=True, default="New"),
+    field("revision", Integer, default=0),
+    UniqueConstraint("org", "role", "doc"),
+)
+jobs = table(
+    "jobs",
+    field("doc"),
+    ref("doc", docs),
+    field("targets", JSON),
+    field("actor"),
+    field("stage", index=True),
+    field("attempt", Integer, default=0),
+    field("updated", default=now),
+    field("error", default=""),
+    field("request_key"),
+    field("fingerprint"),
+    UniqueConstraint("org", "request_key"),
+)
+results = table(
+    "results",
+    field("application"),
+    ref("application", apps),
+    field("version"),
+    ref("version", versions),
+    field("report", JSON),
+    UniqueConstraint("org", "application", "version"),
+)
+events = table(
+    "events",
+    field("actor"),
+    field("action"),
+    field("subject", index=True),
+    field("details", JSON, default=dict),
+)
+shares = table(
+    "shares",
+    field("token", unique=True),
+    field("expires"),
+    field("revoked", Integer, default=0),
+    field("records", JSON),
+)
+
+
+def rows(c, t, o, *where):
+    return [
+        dict(r)
+        for r in c.execute(t.select().where(t.c.org == o, *where).order_by(t.c.created)).mappings()
+    ]
+
+
+def one(c, t, o, i):
+    return dict(c.execute(t.select().where(t.c.org == o, t.c.id == i)).mappings().one())
+
+
+def add(c, t, **kw):
+    i = kw.setdefault("id", uid())
+    c.execute(t.insert().values(**kw))
+    return i
+
+
+def audit(c, o, u, action, subject, **data):
+    return add(c, events, org=o, actor=u, action=action, subject=subject, details=data)
+
+
+def change(c, t, o, i, **data):
+    c.execute(t.update().where(t.c.org == o, t.c.id == i).values(**data))

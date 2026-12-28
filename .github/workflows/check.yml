@@ -1,0 +1,33 @@
+name: Verify Folio
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - working-directory: apps/api
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+          ruff check --select E9,F .
+          python -m pytest -q
+          python evaluate.py
+          alembic upgrade head
+          ALLOWED_ORIGINS=http://127.0.0.1:3126 uvicorn main:app --port 8126 --no-access-log &
+          python worker.py &
+      - working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+          npm run start -- -p 3126 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 --fail http://localhost:3126/ -o /dev/null
+          npm test

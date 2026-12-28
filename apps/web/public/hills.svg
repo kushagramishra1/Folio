@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="184" viewBox="0 0 800 184">
+<defs><linearGradient id="fog"><stop stop-color="#e1f3eb"/><stop offset=".55" stop-color="#e1f3eb" stop-opacity="0"/></linearGradient><path id="tree" d="M0 0l-5 17 3-2-6 13 4-2-7 14h22L4 26l4 2-6-13 3 2Z"/></defs>
+<circle cx="565" cy="76" r="47" fill="#fffcdf"/>
+<path fill="#b9e2cf" d="M0 147Q120 102 186 114T362 81T516 99Q570 124 679 63T800 37V184H0Z"/>
+<path fill="#89cbb4" d="M0 119Q122 72 244 115T487 112Q562 83 668 111T800 77V184H0Z"/>
+<path fill="#51ab94" d="M0 142Q128 125 228 91T455 126Q550 171 657 113T800 71V184H0Z"/>
+<path fill="#228370" d="M0 146Q180 85 334 139T597 146Q715 91 800 116V184H0Z"/>
+<path fill="#105d52" d="M425 184Q556 141 635 141T800 92V184Z"/>
+<g fill="#105d52"><use href="#tree" transform="translate(735 51) scale(1.7 2.1)"/><use href="#tree" transform="translate(704 78) scale(1.4 1.6)"/><use href="#tree" transform="translate(762 69) scale(1.1 1.4)"/><use href="#tree" x="682" y="105"/><use href="#tree" x="595" y="108"/><use href="#tree" x="576" y="116"/></g>
+<g stroke="#235c51" fill="none" stroke-width="2" stroke-linecap="round"><path d="M428 47q8 0 12 6 2-8 11-10M469 31q6 0 9 5 2-6 9-8M470 65q5-1 8 3 2-5 6-6"/></g><path fill="url(#fog)" d="M0 0H800V184H0Z"/></svg>
