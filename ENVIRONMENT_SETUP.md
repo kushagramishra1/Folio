@@ -48,3 +48,7 @@ The two services share project environment variables. Only the NEXT_PUBLIC value
 ## API routing
 
 The browser always uses relative /api routes for Folio. NEXT_PUBLIC_API_URL is ignored. For a local production-style build set FOLIO_LOCAL_PROXY=1 in the build and start terminals. npm run dev enables the development proxy. FOLIO_TEST_MODE=1 selects isolated tests. On Vercel both settings are ignored. Vercel builds require the project HTTPS URL and sb_publishable_ key in the two NEXT_PUBLIC_SUPABASE variables. No legacy anon key, custom session secret or local AI endpoint is required.
+
+## Demo AI access
+
+AI_APPROVED_ORGS is a comma-separated server-side list of exact workspace UUIDs. Authorizing a workspace enables external processing there. Use synthetic data only. The resume adapter sends only canonical skill labels. Job-description analysis sends the redacted job description, so exclude personal or sensitive information. An administrator can test a configured provider with POST /api/v1/integrations/ai/check/{provider} using groq or gemini. It runs a fixed synthetic sample once per hour per provider and workspace. A diagnostic counts toward the provider quota. It never accepts a resume or changes a score.

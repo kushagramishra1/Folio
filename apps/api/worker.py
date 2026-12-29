@@ -99,9 +99,11 @@ def process_job(o, i, deadline=None):
         if not doc["extraction"]:
             configured, state = providers.config(o)
             ext["inference"] = {"state": state}
-            if (configured or os.getenv("AI_FALLBACK_PROVIDER")) and ext["ats"]["readable"]:
-                # First line is conventionally the name. Omit it from external input.
-                source = "\n".join(ext["text"].splitlines()[1:])[:14000]
+            fallback = os.getenv("AI_FALLBACK_PROVIDER")
+            if (configured or (fallback and providers.config(o, fallback)[0])) and ext["ats"][
+                "readable"
+            ]:
+                source = ext["text"][:14000]
                 try:
                     timeout = min(28, deadline - time.monotonic()) if deadline else 28
 

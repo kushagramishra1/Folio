@@ -2,7 +2,7 @@
 
 |Feature|Implemented|Tested|Remaining work|
 |---|---|---|---|
-|FastAPI, scoring and reporting|Implemented and verified|26 pytest cases passed, including 100 documents across four roles, ATS, decisions, PDF, XLSX and CSV|Two upstream deprecation warnings|
+|FastAPI, scoring and reporting|Implemented and verified|29 pytest cases passed, including 100 documents across four roles, ATS, decisions, PDF, XLSX and CSV|Two upstream deprecation warnings|
 |Activity and demo|Implemented and verified|30 documents, 35 applications, duplicate replay, fixture decisions and reset|Hosted performance|
 |PostgreSQL|Implemented and verified|Temporary PostgreSQL 19, Alembic 003, two workspaces, simultaneous dispatch, grants and restrictive RLS for SELECT, INSERT, UPDATE, DELETE on clients|Live Supabase client TLS, 003, required indexes, rollback and two-tenant CRUD policy tests passed|
 |Auth|Implemented and verified by API|Live generated signup and recovery OTPs, ES256 validation, password update, login, refresh, logout and synthetic user cleanup|Both branded emails confirmed by the designated recipient. Production browser session pending|
@@ -48,6 +48,10 @@ On a disposable local PostgreSQL cluster only, use the foliotest superuser, crea
 
 A replay of the signup request helper from fd1a52c in isolated Edge, with the loopback request intercepted, produced TypeError Failed to fetch. The old client submitted a POST to http://127.0.0.1:8126/api/v1/auth/session?signup=true from the visitor's browser. There was no HTTP response. This replay cannot determine the precise network error in the original browser session.
 
-Node configuration tests check Production and Preview with deliberately stale local overrides, missing settings and invalid Supabase origins. Edge exercises HTML routing errors, expired sessions and the exact Supabase Auth and application destinations. The server tests cover Ollama denial and unavailable database behavior. The public Google report classified the old hostname as unsafe and returned no data for the stable hostname. Only a verified site owner can inspect the private Search Console report. Do not treat automated application tests as reputation clearance.
+Node configuration tests check Production and Preview with deliberately stale local overrides, missing settings and invalid Supabase origins. Edge exercises HTML routing errors, expired sessions and the exact Supabase Auth and application destinations. The server tests cover Ollama denial and unavailable database behavior. The public Google report initially classified the old hostname as unsafe. A later check returned no data for both hostnames. Only a verified site owner can inspect the private Search Console report. Do not treat automated application tests as reputation clearance.
 
-The Auth API still returned a loopback fallback for generated test links. Set the stable HTTPS production origin in Authentication → URL Configuration, verify the exact redirect allow list and retest. OTP verification uses codes directly. The link fallback and the original local API request are separate findings.
+The subsequent Auth API check returned the stable production domain for both default and requested production redirects, with no loopback in the generated signup link. Management access is still needed to inspect the entire redirect list. OTP verification uses codes directly. The link fallback and the original local API request are separate findings.
+
+## Demo AI verification
+
+Both live free-tier adapters returned grounded skill selections from a synthetic resume in the local cloud test. The remote input was limited to canonical dictionary skill labels. HTTP 429 and timeout fallback were simulated. Unsupported workspaces made no provider calls. Screening scores and interview templates remain deterministic. The AI summary displays only model-selected terms that passed server validation.

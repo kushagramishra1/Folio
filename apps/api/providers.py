@@ -5,6 +5,7 @@ import httpx
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
 from fastapi import HTTPException
+from scoring import description_skills, canonical, groups
 
 
 class Passage(BaseModel):
@@ -57,7 +58,9 @@ def config(org, provider=None):
         return None, "Free account confirmation required"
     if provider not in ("groq", "gemini", "ollama"):
         return None, "AI_PRIMARY_PROVIDER unset or unsupported"
-    if org not in os.getenv("AI_APPROVED_ORGS", "").split(","):
+    if org not in {
+        value.strip() for value in os.getenv("AI_APPROVED_ORGS", "").split(",") if value.strip()
+    }:
         return None, "Workspace missing from AI_APPROVED_ORGS"
     model = os.getenv(provider.upper() + "_MODEL", "")
     if ("/" in model and provider != "groq") or not re.fullmatch(
@@ -84,28 +87,46 @@ def validate(raw, text):
     return obj
 
 
-async def generate(org, source, task="job", transport=None):
+def resume_skills(source):
+    # Never forward the resume, identity, dates, filenames or employer names.
+    # description_skills returns only positive dictionary matches.
+    allowed = {group[0] for group in groups}
+    terms = (canonical(item["term"]) for item in description_skills(redact(source)))
+    return list(dict.fromkeys(term for term in terms if term in allowed))
+
+
+async def generate(org, source, task="job", transport=None, *, check_provider=None):
     import asyncio
 
     last = HTTPException(503, "AI unavailable")
-    for provider in dict.fromkeys(
-        [
+    providers = (
+        [check_provider]
+        if check_provider
+        else [
             os.getenv("AI_PRIMARY_PROVIDER", "groq").lower(),
             os.getenv("AI_FALLBACK_PROVIDER", "").lower(),
         ]
-    ):
-        if not provider:
-            continue
+    )
+    choices = list(dict.fromkeys(p for p in providers if p))
+    for provider in choices:
         cfg, status = config(org, provider)
         if not cfg:
             if last.status_code == 503:
                 last = HTTPException(503, status)
             continue
-        for attempt in range(1 + min(2, max(0, int(os.getenv("AI_MAX_RETRIES", "1"))))):
+        # Leave time in the worker budget for the fallback on timeout.
+        retries = (
+            0
+            if check_provider or len(choices) > 1
+            else min(2, max(0, int(os.getenv("AI_MAX_RETRIES", "1"))))
+        )
+        for attempt in range(1 + retries):
             try:
                 result = await asyncio.wait_for(
                     invoke(cfg, source, task, transport),
-                    min(20, float(os.getenv("AI_REQUEST_TIMEOUT", "8"))),
+                    min(
+                        12 if task == "resume" else 20, float(os.getenv("AI_REQUEST_TIMEOUT", "8"))
+                    ),
                 )
                 result["metrics"]["retries"] = attempt
                 return result
@@ -115,17 +136,21 @@ async def generate(org, source, task="job", transport=None):
                 last = exc
                 if exc.status_code == 429:
                     break
-            await asyncio.sleep(0.2)
+            if attempt < retries:
+                await asyncio.sleep(0.2)
     raise last
 
 
 async def invoke(cfg, source, task, transport):
     provider, model = cfg
-    text = redact(source)
+    skills = resume_skills(source) if task == "resume" else []
+    if task == "resume" and not skills:
+        raise HTTPException(422, "No supported skill evidence for AI summary")
+    text = "\n".join(skills) if task == "resume" else redact(source)
     instruction = (
         "Extract only job criteria, separating required and preferred skills, ambiguity, alternatives and experience."
         if task == "job"
-        else "Extract only factual role titles, skills, employment, education and project excerpts. Exclude identity."
+        else "Create an extractive candidate skills summary. Choose up to five representative skills. Return each as kind skill with both term and quote equal to one exact line. Do not assess suitability."
     )
     prompt = (
         instruction
@@ -181,7 +206,18 @@ async def invoke(cfg, source, task, transport):
                 else obj["choices"][0]["message"]["content"]
             )
             output = validate(raw, text)
+            extra = {}
+            if task == "resume":
+                selected = list(
+                    dict.fromkeys(
+                        p.term for p in output.passages if p.kind == "skill" and p.term in skills
+                    )
+                )[:5]
+                if not selected:
+                    raise ValueError("Missing skill citations")
+                extra["summary"] = "Skills mentioned in the resume: " + ", ".join(selected)
             return dict(
+                **extra,
                 passages=[x.model_dump() for x in output.passages],
                 metrics=dict(
                     provider=provider,
@@ -195,5 +231,7 @@ async def invoke(cfg, source, task, transport):
             )
         except (ValueError, KeyError, TypeError, IndexError):
             raise HTTPException(502, "Model output failed citation or schema checks")
+        except httpx.TimeoutException:
+            raise HTTPException(503, "Provider timeout") from None
         except httpx.HTTPError:
             raise HTTPException(503, "Provider request failed. Check credentials and connectivity.")

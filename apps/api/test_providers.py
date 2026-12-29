@@ -43,3 +43,44 @@ def test_adapter(provider, monkeypatch):
         ][0]["term"]
         == "AWS"
     )
+
+
+@pytest.mark.parametrize("failure", ["timeout", "rate"])
+def test_minimized_summary_fallback(monkeypatch, failure):
+    monkeypatch.setenv("AI_APPROVED_ORGS", "other, demo")
+    monkeypatch.setenv("AI_PRIMARY_PROVIDER", "groq")
+    monkeypatch.setenv("AI_FALLBACK_PROVIDER", "gemini")
+    for name in ("GROQ", "GEMINI"):
+        monkeypatch.setenv(name + "_MODEL", "test")
+        monkeypatch.setenv(name + "_API_KEY", "fake")
+    calls = []
+
+    def respond(req):
+        calls.append(req.url.host)
+        payload = req.content.decode()
+        assert all(
+            word not in payload
+            for word in ("Applicant", "PrivateCorp", "5555555555", "person@example.com", "Docker")
+        )
+        if "groq" in req.url.host:
+            if failure == "timeout":
+                raise httpx.ReadTimeout("test")
+            return httpx.Response(429)
+        response = json.dumps(
+            {"passages": [{"kind": "skill", "term": "Next.js", "quote": "Next.js"}]}
+        )
+        return httpx.Response(
+            200, json={"candidates": [{"content": {"parts": [{"text": response}]}}]}
+        )
+
+    sample = "Applicant\nPrivateCorp person@example.com 5555555555\nSkills: Next JS, SQL\nNo Docker"
+
+    def run(org):
+        return asyncio.run(generate(org, sample, "resume", transport=httpx.MockTransport(respond)))
+
+    with pytest.raises(HTTPException):
+        run("unapproved")
+    assert not calls
+    result = run("demo")
+    assert len(calls) == 2 and result["metrics"]["provider"] == "gemini"
+    assert result["summary"] == "Skills mentioned in the resume: Next.js"

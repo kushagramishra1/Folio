@@ -729,8 +729,10 @@ def report_link(id: str, s=access):
 
 
 def text_only():
-    return not d.local and not os.getenv("CLAMSCAN_PATH") and (
-        os.getenv("ALLOW_UNSCANNED_EXTRACTION") != "true"
+    return (
+        not d.local
+        and not os.getenv("CLAMSCAN_PATH")
+        and (os.getenv("ALLOW_UNSCANNED_EXTRACTION") != "true")
     )
 
 
@@ -776,6 +778,36 @@ def status(s=access):
             )
         },
     }
+
+
+@api.post("/integrations/ai/check/{provider}")
+async def check_ai(provider: Literal["groq", "gemini"], s=access):
+    """Admin-only, fixed synthetic sample. No caller-supplied candidate data."""
+    org, user = s
+    if not providers.config(org, provider)[0]:
+        raise HTTPException(403, "Provider unavailable for this workspace")
+    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).isoformat()
+    with d.engine.begin() as c:
+        c.execute(
+            d.organizations.select().where(d.organizations.c.id == org).with_for_update()
+        ).one()
+        if d.rows(
+            c,
+            d.events,
+            org,
+            d.events.c.action == "Checked AI provider",
+            d.events.c.subject == provider,
+            d.events.c.created >= cutoff,
+        ):
+            raise HTTPException(429, "One diagnostic per provider per hour")
+        d.audit(c, org, user, "Checked AI provider", provider)
+    result = await providers.generate(
+        org,
+        "Synthetic Applicant\nSkills: Next JS, React, SQL\nBuilt a dashboard with React.",
+        "resume",
+        check_provider=provider,
+    )
+    return {"provider": result["metrics"]["provider"], "summary": result["summary"]}
 
 
 @api.post("/jobs/analyze-description")

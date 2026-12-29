@@ -59,7 +59,7 @@ type Doc = Org & {
   source: string;
   extraction?: Extract & {
     scan?: string;
-    inference?: { state: string };
+    inference?: { state: string; summary?: string };
     text: string;
     ats: ATS;
     emails: string[];
@@ -1899,7 +1899,15 @@ function Folio() {
       </div>
       {section === "Evidence" &&
         (result(current) ? (
-          <Evidence report={result(current)!.report} />
+          <>
+            <Evidence report={result(current)!.report} />
+            {doc(current).extraction?.inference?.summary && (
+              <section className="atsbox">
+                <strong>AI summary · Review against evidence</strong>
+                <p>{doc(current).extraction?.inference?.summary}</p>
+              </section>
+            )}
+          </>
         ) : (
           <p>Awaiting report. Check Home for processing status.</p>
         ))}

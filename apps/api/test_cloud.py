@@ -188,6 +188,7 @@ def test_public_only_preview(monkeypatch):
         assert root.get("/api/v1/auth/me").status_code == 503
         assert root.post("/api/internal/process-jobs").status_code == 503
 
+
 def test_vercel_never_uses_local_models(monkeypatch):
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.setenv("APP_ENV", "local")
@@ -205,3 +206,21 @@ def test_ready_fails_closed(monkeypatch):
         assert root.get("/api/health").json() == {"status": "up"}
         assert root.get("/api/health/ready").status_code == 503
         assert root.get("/api/v1/integrations/status").status_code == 401
+
+
+def test_diagnostic_scope_and_quota(api, monkeypatch):
+    setup(api)
+    path = "integrations/ai/check/gemini"
+    assert api.post(path).status_code == 403
+    monkeypatch.setenv("AI_APPROVED_ORGS", api.headers["x-workspace"])
+    monkeypatch.setenv("GEMINI_MODEL", "test")
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+
+    async def sample(org, source, task, check_provider):
+        assert task == "resume" and source.startswith("Synthetic Applicant")
+        return {"summary": "React", "metrics": {"provider": check_provider}}
+
+    monkeypatch.setattr(providers, "generate", sample)
+    assert ok(api.post(path))["provider"] == "gemini"
+    assert api.post(path).status_code == 429
+    assert api.post("integrations/ai/check/ollama").status_code == 422
