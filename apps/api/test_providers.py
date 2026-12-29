@@ -84,3 +84,15 @@ def test_minimized_summary_fallback(monkeypatch, failure):
     result = run("demo")
     assert len(calls) == 2 and result["metrics"]["provider"] == "gemini"
     assert result["summary"] == "Skills mentioned in the resume: Next.js"
+
+
+def test_rejection_sanitized(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "synthetic")
+    monkeypatch.setenv("GEMINI_MODEL", "fixture")
+    monkeypatch.setenv("AI_APPROVED_ORGS", "demo")
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(403, json={"message": "private detail"})
+    )
+    with pytest.raises(HTTPException) as failure:
+        asyncio.run(generate("demo", "Skills: React", "resume", transport, check_provider="gemini"))
+    assert failure.value.detail == "Provider rejected request (HTTP 403)"

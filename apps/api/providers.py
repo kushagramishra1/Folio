@@ -125,7 +125,8 @@ async def generate(org, source, task="job", transport=None, *, check_provider=No
                 result = await asyncio.wait_for(
                     invoke(cfg, source, task, transport),
                     min(
-                        12 if task == "resume" else 20, float(os.getenv("AI_REQUEST_TIMEOUT", "8"))
+                        12 if task == "resume" and not check_provider else 20,
+                        float(os.getenv("AI_REQUEST_TIMEOUT", "20")),
                     ),
                 )
                 result["metrics"]["retries"] = attempt
@@ -169,7 +170,7 @@ async def invoke(cfg, source, task, transport):
     }
     if provider == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        headers["x-goog-api-key"] = os.environ["GEMINI_API_KEY"]
+        headers["x-goog-api-key"] = os.environ["GEMINI_API_KEY"].strip()
         body = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
@@ -231,6 +232,12 @@ async def invoke(cfg, source, task, transport):
             )
         except (ValueError, KeyError, TypeError, IndexError):
             raise HTTPException(502, "Model output failed citation or schema checks")
+        except httpx.HTTPStatusError as exc:
+            # Never forward upstream bodies, headers or URLs to the browser.
+            code = exc.response.status_code
+            if code in (400, 401, 403, 404):
+                raise HTTPException(503, f"Provider rejected request (HTTP {code})") from None
+            raise HTTPException(503, "Upstream provider temporarily unavailable") from None
         except httpx.TimeoutException:
             raise HTTPException(503, "Provider timeout") from None
         except httpx.HTTPError:

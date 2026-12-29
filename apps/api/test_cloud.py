@@ -223,4 +223,8 @@ def test_diagnostic_scope_and_quota(api, monkeypatch):
     monkeypatch.setattr(providers, "generate", sample)
     assert ok(api.post(path))["provider"] == "gemini"
     assert api.post(path).status_code == 429
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "new-build")
+    assert api.post(path).status_code == 200
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "third-build")
+    assert api.post(path).status_code == 429
     assert api.post("integrations/ai/check/ollama").status_code == 422

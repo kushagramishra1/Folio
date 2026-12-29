@@ -791,16 +791,19 @@ async def check_ai(provider: Literal["groq", "gemini"], s=access):
         c.execute(
             d.organizations.select().where(d.organizations.c.id == org).with_for_update()
         ).one()
-        if d.rows(
+        release = os.getenv("VERCEL_GIT_COMMIT_SHA") or "local"
+        checks = d.rows(
             c,
             d.events,
             org,
             d.events.c.action == "Checked AI provider",
             d.events.c.subject == provider,
             d.events.c.created >= cutoff,
-        ):
-            raise HTTPException(429, "One diagnostic per provider per hour")
-        d.audit(c, org, user, "Checked AI provider", provider)
+        )
+        # Permit one retest after a release, with a hard ceiling across deployments.
+        if len(checks) >= 2 or any(row["details"].get("release") == release for row in checks):
+            raise HTTPException(429, "Provider already checked. Retry in one hour.")
+        d.audit(c, org, user, "Checked AI provider", provider, release=release)
     result = await providers.generate(
         org,
         "Synthetic Applicant\nSkills: Next JS, React, SQL\nBuilt a dashboard with React.",

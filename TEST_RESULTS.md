@@ -2,7 +2,7 @@
 
 |Feature|Implemented|Tested|Remaining work|
 |---|---|---|---|
-|FastAPI, scoring and reporting|Implemented and verified|29 pytest cases passed, including 100 documents across four roles, ATS, decisions, PDF, XLSX and CSV|Two upstream deprecation warnings|
+|FastAPI, scoring and reporting|Implemented and verified|30 pytest cases passed, including 100 documents across four roles, ATS, decisions, PDF, XLSX and CSV|Two upstream deprecation warnings|
 |Activity and demo|Implemented and verified|30 documents, 35 applications, duplicate replay, fixture decisions and reset|Hosted performance|
 |PostgreSQL|Implemented and verified|Temporary PostgreSQL 19, Alembic 003, two workspaces, simultaneous dispatch, grants and restrictive RLS for SELECT, INSERT, UPDATE, DELETE on clients|Live Supabase client TLS, 003, required indexes, rollback and two-tenant CRUD policy tests passed|
 |Auth|Implemented and verified by API|Live generated signup and recovery OTPs, ES256 validation, password update, login, refresh, logout and synthetic user cleanup|Both branded emails confirmed by the designated recipient. Production browser session pending|
@@ -55,3 +55,5 @@ The subsequent Auth API check returned the stable production domain for both def
 ## Demo AI verification
 
 Both live free-tier adapters returned grounded skill selections from a synthetic resume in the local cloud test. The remote input was limited to canonical dictionary skill labels. HTTP 429 and timeout fallback were simulated. Unsupported workspaces made no provider calls. Screening scores and interview templates remain deterministic. The AI summary displays only model-selected terms that passed server validation.
+
+A fresh disposable Supabase signup code was rejected with HTTP 403 and otp_expired after 610 seconds. Both provider adapters passed locally. The first live deployment returned a 503 on the Gemini check. A follow-up increased the diagnostic budget and added safe upstream error categories. Verify on the deployed release before relying on fallback.
