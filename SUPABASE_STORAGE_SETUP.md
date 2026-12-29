@@ -1,0 +1,9 @@
+# Private files
+
+Run supabase/storage/private.sql in SQL Editor after the RLS script. Confirm resumes and candidate-documents are private with 8 MiB limits and reports is private with a 16 MiB limit. If changing names, adjust the SQL and matching environment values together. Inspect all existing object policies.
+
+The browser requests a ticket for assigned roles, PUTs one file to a signed staging URL and submits its ticket ID. FastAPI checks ownership, role scope, actual bytes, size and format before writing an organization-scoped digest key. Completion is replayable until cleanup. The browser receives per-file results. Cron removes expired staging objects and tickets in small groups. The authenticated preview is extracted text. Original downloads require scanner clearance and use a short-lived signed URL. Report generation also persists bytes and a reference for the administrator's /api/v1/reports/{id}/link endpoint. POST /api/v1/resumes/{id}/delete-original permanently deletes the private original only. It preserves extracted data and audit history, so it is insufficient for full erasure.
+
+No scanner executable is bundled. Leave ALLOW_UNSCANNED_EXTRACTION=false for real data. For an isolated synthetic demo only, set it to true to allow parsing without marking originals cleared. Treat the parser subprocess as resource containment, without guaranteed OS isolation. Confirm subprocess support and deploy a vetted scanner before accepting untrusted files. OCR needs a working Tesseract binary. Scans without text go to review.
+
+Verify using a small synthetic text file, a mismatched file extension and two accounts. Check duplicate detection, job creation, access denial from the second organization, unsigned object denial, report download and expired link rejection. Never paste a signed URL into logs. Multipart fallbacks, standalone ATS checks and direct report responses must stay under function payload limits.

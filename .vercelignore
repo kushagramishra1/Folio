@@ -1,0 +1,13 @@
+.venv
+.reference
+.baseline
+.env*
+**/.env*
+**/*.db*
+**/*.sqlite*
+**/__pycache__
+**/node_modules
+**/.next
+**/test-results
+**/private
+docs/screens

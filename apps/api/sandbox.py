@@ -12,7 +12,14 @@ class Quarantined(Exception):
 def scan(data):
     scanner = os.getenv("CLAMSCAN_PATH")
     if not scanner:
-        if os.getenv("ENVIRONMENT", "local") != "local":
+        if (
+            os.getenv("VERCEL")
+            or os.getenv("APP_ENV", "production" if os.getenv("SUPABASE_URL") else "local")
+            != "local"
+            or os.getenv("ENVIRONMENT", "local") != "local"
+        ):
+            if os.getenv("ALLOW_UNSCANNED_EXTRACTION") == "true":
+                return "Unscanned - original restricted"
             raise Quarantined("CLAMSCAN_PATH missing. Original remains quarantined.")
         return "Skipped in local mode"
     if not Path(scanner).is_absolute():
@@ -52,6 +59,7 @@ def extract(filename, data):
             )
             if k in os.environ
         }
+        env["PYTHONPATH"] = os.pathsep.join(sys.path)
         process = subprocess.run(
             [sys.executable, str(Path(__file__).with_name("parser_child.py")), suffix],
             input=data,

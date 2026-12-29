@@ -214,6 +214,26 @@ def score(text, role, readable=True):
         missing=[s for s in items if s not in matched],
         items=items,
         warnings=warnings,
+        summary=(
+            "Documented skills include " + ", ".join(matched)
+            if matched
+            else "No confirmed skill evidence"
+        )
+        if readable
+        else "Manual review required",
+        questions=(
+            [
+                f"How did you apply {s} in a project, and how did you verify the result?"
+                for s in matched[:3]
+            ]
+            + [
+                f"What practical experience, if any, can you demonstrate with {s}?"
+                for s in items
+                if s not in matched
+            ][:3]
+        )
+        if readable
+        else [],
         dictionary=1,
     )
 

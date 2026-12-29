@@ -1,14 +1,14 @@
 import hashlib, hmac, secrets, re, datetime as dt, os
-import jwt, httpx
+import jwt
 from fastapi import APIRouter, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 import db as d
 
 router = APIRouter()
 supabase = os.getenv("SUPABASE_URL", "").rstrip("/")
-if not d.local and not supabase:
+if not d.local and not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", supabase):
     raise RuntimeError("Configure SUPABASE_URL")
-keys = jwt.PyJWKClient(supabase + "/auth/v1/.well-known/jwks.json") if supabase else None
+keys = jwt.PyJWKClient(supabase + "/auth/v1/.well-known/jwks.json", timeout=6) if supabase else None
 
 
 class Credentials(BaseModel):
@@ -30,19 +30,26 @@ def password(v, salt):
 
 def actor(authorization: str = Header("")):
     token = authorization.removeprefix("Bearer ")
-    if not token:
+    if not token or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Sign in")
     if keys:
         try:
             key = keys.get_signing_key_from_jwt(token)
-            return jwt.decode(
+            claims = jwt.decode(
                 token,
                 key.key,
                 algorithms=["RS256", "ES256"],
                 issuer=supabase + "/auth/v1",
                 audience="authenticated",
                 options={"require": ["exp", "sub"]},
-            )["sub"]
+            )
+            if (
+                claims.get("is_anonymous")
+                or claims.get("role") != "authenticated"
+                or not claims.get("email")
+            ):
+                raise HTTPException(401, "Verified email account required")
+            return claims["sub"]
         except jwt.PyJWTError:
             raise HTTPException(401, "Invalid session")
     with d.engine.connect() as c:
@@ -73,13 +80,28 @@ def workspace(c, name, u):
 
 @router.get("/auth/me")
 def me(u: str = Depends(actor)):
-    with d.engine.connect() as c:
+    with d.engine.begin() as c:
+        if keys:
+            from sqlalchemy.dialects.postgresql import insert
+
+            created = c.execute(
+                insert(d.profiles).values(id=u).on_conflict_do_nothing().returning(d.profiles.c.id)
+            ).scalar()
+            if created and not c.scalar(d.members.select().where(d.members.c.actor == u)):
+                workspace(c, "My workspace", u)
         return dict(
+            display_name=c.scalar(
+                d.profiles.select()
+                .with_only_columns(d.profiles.c.display_name)
+                .where(d.profiles.c.id == u)
+            )
+            or "",
             id=u,
             organizations=[
                 dict(r)
                 for r in c.execute(
                     d.organizations.select()
+                    .add_columns(d.members.c.access)
                     .join(d.members, d.members.c.org == d.organizations.c.id)
                     .where(d.members.c.actor == u)
                 ).mappings()
@@ -99,15 +121,7 @@ def login(body: Credentials, signup: bool = False):
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(422, "Invalid email")
     if keys:
-        r = httpx.post(
-            supabase + "/auth/v1/" + ("signup" if signup else "token?grant_type=password"),
-            headers={"apikey": os.environ["SUPABASE_PUBLISHABLE_KEY"]},
-            json=body.model_dump(),
-            timeout=12,
-        )
-        if not r.is_success:
-            raise HTTPException(401, "Check credentials and email verification")
-        return {"token": r.json().get("access_token")}
+        raise HTTPException(400, "Use Supabase Auth")
     with d.engine.begin() as c:
         row = c.execute(d.users.select().where(d.users.c.email == email)).mappings().first()
         if signup:
@@ -135,13 +149,7 @@ def login(body: Credentials, signup: bool = False):
 @router.post("/auth/logout")
 def logout(authorization: str = Header(), u: str = Depends(actor)):
     if keys:
-        httpx.post(
-            supabase + "/auth/v1/logout",
-            headers={
-                "apikey": os.environ["SUPABASE_PUBLISHABLE_KEY"],
-                "Authorization": authorization,
-            },
-        ).raise_for_status()
+        raise HTTPException(400, "Use Supabase Auth")
     else:
         with d.engine.begin() as c:
             c.execute(
@@ -150,3 +158,36 @@ def logout(authorization: str = Header(), u: str = Depends(actor)):
                 )
             )
     return True
+
+
+@router.post("/auth/profile")
+def profile(body: Workspace, u=Depends(actor)):
+    with d.engine.begin() as c:
+        if not c.execute(
+            d.profiles.update().where(d.profiles.c.id == u).values(display_name=body.name)
+        ).rowcount:
+            d.add(c, d.profiles, id=u, display_name=body.name)
+    return True
+
+
+def member(x_workspace: str = Header(), u: str = Depends(actor)):
+    with d.engine.connect() as c:
+        rows = d.rows(c, d.members, x_workspace, d.members.c.actor == u)
+        if not rows:
+            raise HTTPException(403, "Membership required")
+    return x_workspace, u
+
+
+def allowed(c, s, clients, write=False):
+    o, u = s
+    m = d.rows(c, d.members, o, d.members.c.actor == u)
+    role = m[0]["access"] if m else ""
+    if role == "admin":
+        return
+    assigned = {a["client"] for a in d.rows(c, d.assignments, o, d.assignments.c.actor == u)}
+    if (
+        not clients
+        or role not in (["recruiter"] if write else ["recruiter", "hiring_manager"])
+        or not set(clients) <= assigned
+    ):
+        raise HTTPException(403, "Client assignment required")

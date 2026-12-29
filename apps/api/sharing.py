@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 import secrets, datetime as dt
 import db as d
-from auth import scope, digest
+from auth import scope, digest, actor
 
 router = APIRouter()
 
@@ -59,7 +59,7 @@ class Access(BaseModel):
 
 
 @router.post("/presentations")
-def present(body: Access):
+def present(body: Access, u=Depends(actor)):
     t = d.shares.c
     with d.engine.begin() as c:
         entry = (
@@ -71,5 +71,7 @@ def present(body: Access):
             .mappings()
             .one()
         )
-        d.audit(c, entry["org"], "guest", "Opened presentation", entry["id"])
+        if not d.rows(c, d.members, entry["org"], d.members.c.actor == u):
+            raise HTTPException(403, "Join the invited workspace first")
+        d.audit(c, entry["org"], u, "Opened presentation", entry["id"])
         return entry["records"]

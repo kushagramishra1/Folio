@@ -17,3 +17,15 @@ test-results/
 *.zip
 *.pem
 *.key
+.vercel/
+resumes/
+reports/
+uploads/
+credentials*
+*.tmp
+*.pfx
+*.docx
+*.pdf
+*.xlsx
+*.csv
+playwright-report/

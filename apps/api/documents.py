@@ -95,6 +95,11 @@ def parse(filename, data):
         ats=ats(text, True, flags),
         pages=len(pages),
         parser=1,
+        name_hint=next(
+            (line.strip()[:120] for line in text.splitlines() if line.strip() and "@" not in line),
+            "",
+        ),
+        phones=re.findall(r"(?<!\w)\+?\d[\d ()-]{8,}\d(?!\w)", text)[:5],
         background=timeline(text),
         emails=re.findall(r"[\w.+-]+@[\w.-]+\.[a-z]{2,}", text.lower()),
     )

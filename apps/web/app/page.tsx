@@ -1,4 +1,5 @@
 "use client";
+import { cloud, CloudLogin, directUpload } from "./cloud";
 import { Bulk, type Receipt } from "./bulk";
 import { Csv, Team, Background, type Extract } from "./workflows";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
@@ -56,10 +57,17 @@ type ATS = { quick: Rubric; document: Rubric; flags: string[] };
 type Doc = Org & {
   filename: string;
   source: string;
-  extraction?: Extract & { text: string; ats: ATS; emails: string[] };
+  extraction?: Extract & {
+    inference?: { state: string };
+    text: string;
+    ats: ATS;
+    emails: string[];
+  };
 };
 type Fraction = { n: number; d: number; pct: number | null };
 type Score = {
+  summary?: string;
+  questions?: string[];
   matched: string[];
   missing: string[];
   overall: Fraction;
@@ -110,8 +118,7 @@ type Data = {
   events: EventRow[];
   members: { actor: string; access: string }[];
 };
-const base =
-  (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8126") + "/api/v1";
+const base = (process.env.NEXT_PUBLIC_API_URL || "") + "/api/v1";
 const sample =
   "Sam Verma\nsam@example.com\nSkills: Next JS, React, TypeScript, JavaScript, Tailwind CSS, Git, SQL\nProjects: Built a storefront using Next JS and React.\n2023 – Present";
 const stages = [
@@ -256,6 +263,7 @@ function Evidence({ report: r }: { report: Score }) {
         </p>
         Skill coverage only. Verify experience and proficiency separately.
       </div>
+      {r.summary && <p>{r.summary}</p>}
       {r.warnings.map((w) => (
         <p key={w}>{w}</p>
       ))}
@@ -337,19 +345,40 @@ function Folio() {
     setFilter("All candidates");
     setQ("");
     const p = new URLSearchParams(location.search);
-    setPage(p.get("view") || "Home");
+    setPage(
+      p.get("view") ||
+        (location.pathname === "/screening" ? "Screening" : "Home"),
+    );
     setRid(p.get("role") || "");
     setModal("");
     setClientId("");
     setError("");
   }
   useEffect(() => {
-    setToken(sessionStorage.token || "");
+    const subscription = cloud?.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        setShared([]);
+        setReceipt(undefined);
+        setAts(undefined);
+        setText("");
+        setModal("");
+        queryClient.clear();
+        setOrg("");
+      }
+      setToken(session?.access_token || "");
+      setReady(true);
+    });
+    if (!cloud) {
+      setToken(sessionStorage.token || "");
+      setReady(true);
+    }
     setOrg(localStorage.org || "");
     readUrl();
-    setReady(true);
     window.addEventListener("popstate", readUrl);
-    return () => window.removeEventListener("popstate", readUrl);
+    return () => {
+      subscription?.data.subscription.unsubscribe();
+      window.removeEventListener("popstate", readUrl);
+    };
   }, []);
   function go(view: string, id = rid) {
     history.pushState(null, "", "?" + new URLSearchParams({ view, role: id }));
@@ -399,7 +428,9 @@ function Folio() {
     return res.json();
   }
   function clear() {
+    if (cloud && token) void cloud.auth.signOut({ scope: "local" });
     setSignup(false);
+    setShared([]);
     sessionStorage.removeItem("token");
     setToken("");
     setOrg("");
@@ -412,7 +443,10 @@ function Folio() {
   }
   const me = useQuery({
     queryKey: ["me", token],
-    queryFn: () => request<{ organizations: Org[]; id: string }>("/auth/me"),
+    queryFn: () =>
+      request<{ organizations: Org[]; id: string; display_name: string }>(
+        "/auth/me",
+      ),
     enabled: !!token,
   });
   const orgs = me.data?.organizations;
@@ -489,7 +523,7 @@ function Folio() {
     }[]
   >([]);
   if (!ready) return <main className="busy">Opening Folio…</main>;
-  if (location.hash.startsWith("#presentation="))
+  if (token && location.hash.startsWith("#presentation="))
     return (
       <main>
         <section className="hero">
@@ -537,49 +571,53 @@ function Folio() {
           <h1>Recruitment workspace</h1>
           <p>Review role evidence and build client shortlists.</p>
         </section>
-        <form
-          className="auth panel pad"
-          onSubmit={submit(async (f) => {
-            const credentials: Credentials = z
-              .object({ email: z.email(), password: z.string().min(8) })
-              .parse(Object.fromEntries(f));
-            const r = await request<{ token: string }>(
-              "/auth/session?signup=" + signup,
-              credentials,
-            );
-            if (!r.token) throw Error("Verify your email, then sign in.");
-            sessionStorage.token = r.token;
-            setToken(r.token);
-          })}
-        >
-          <h2>{signup ? "Create account" : "Sign in"}</h2>
-          <label>
-            Email
-            <input name="email" type="email" required autoComplete="email" />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              name="password"
-              required
-              minLength={8}
-              autoComplete={signup ? "new-password" : "current-password"}
-            />
-          </label>
-          {warning}
-          <div className="row">
-            {save(signup ? "Create account" : "Sign in")}
-            <button
-              type="button"
-              className="plain"
-              onClick={() => setSignup(!signup)}
-            >
-              {signup ? "Sign in" : "Create account"}
-            </button>
-          </div>
-          <small>Development preview · Use fictional data only</small>
-        </form>
+        {cloud ? (
+          <CloudLogin client={cloud} />
+        ) : (
+          <form
+            className="auth panel pad"
+            onSubmit={submit(async (f) => {
+              const credentials: Credentials = z
+                .object({ email: z.email(), password: z.string().min(8) })
+                .parse(Object.fromEntries(f));
+              const r = await request<{ token: string }>(
+                "/auth/session?signup=" + signup,
+                credentials,
+              );
+              if (!r.token) throw Error("Verify your email, then sign in.");
+              sessionStorage.token = r.token;
+              setToken(r.token);
+            })}
+          >
+            <h2>{signup ? "Create account" : "Sign in"}</h2>
+            <label>
+              Email
+              <input name="email" type="email" required autoComplete="email" />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                name="password"
+                required
+                minLength={8}
+                autoComplete={signup ? "new-password" : "current-password"}
+              />
+            </label>
+            {warning}
+            <div className="row">
+              {save(signup ? "Create account" : "Sign in")}
+              <button
+                type="button"
+                className="plain"
+                onClick={() => setSignup(!signup)}
+              >
+                {signup ? "Sign in" : "Create account"}
+              </button>
+            </div>
+            <small>Development preview · Use fictional data only</small>
+          </form>
+        )}
       </main>
     );
   const workspace = (
@@ -1458,6 +1496,7 @@ function Folio() {
         {page === "Team" && (
           <Team
             user={me.data!.id}
+            clients={clients}
             call={request}
             refresh={() => me.refetch()}
           />
@@ -1470,6 +1509,24 @@ function Folio() {
           ))}
         {page === "Settings" && (
           <>
+            <form
+              onSubmit={submit(async (f) => {
+                await request("/auth/profile", { name: f.get("name") });
+                await me.refetch();
+                setNotice("Profile saved");
+              })}
+            >
+              <label>
+                Display name
+                <input
+                  name="name"
+                  maxLength={120}
+                  defaultValue={me.data?.display_name}
+                  required
+                />
+              </label>
+              {save("Save profile")}
+            </form>
             <h2>New workspace</h2>
             {workspace}
           </>
@@ -1849,6 +1906,7 @@ function Folio() {
             >
               Download original
             </button>
+            <p>{doc(current).extraction?.inference?.state}</p>
             <pre>{doc(current).extraction?.text}</pre>
           </>
         ))}
@@ -2035,7 +2093,7 @@ function Folio() {
               <button
                 onClick={() =>
                   act(async () => {
-                    await request("/auth/logout", {});
+                    if (!cloud) await request("/auth/logout", {});
                     clear();
                   })
                 }
@@ -2258,7 +2316,11 @@ function Folio() {
                 label: byId(clients, r.client).name + " · " + r.title,
               }))}
               initial={active.includes(role) ? role.id : ""}
-              upload={(body) => request("/resumes/bulk-upload", body)}
+              upload={(body) =>
+                cloud
+                  ? directUpload(body, request)
+                  : request("/resumes/bulk-upload", body)
+              }
               refresh={() => data.refetch()}
               lock={setBusy}
               finish={(value) => {

@@ -24,14 +24,14 @@ test("100 resumes x four roles, replay, pagination, compare, exports, filters an
   await click(p, "Clear files");
   await picker.setInputFiles(files);
   await expect(dialog(p)).toContainText("Up to 400 applications");
-  await p.screenshot({ path: "../../docs/screens/bulk-upload.png" });
+  await p.screenshot({ path: "test-results/bulk-upload.png" });
   await click(p, "Start screening");
   await expect(dialog(p)).toHaveCount(0, { timeout: 60000 });
   await expect(p.getByRole("status")).toContainText("100 completed", {
     timeout: 120000,
   });
   let data = await overview();
-  await p.screenshot({ path: "../../docs/screens/bulk-results.png" });
+  await p.screenshot({ path: "test-results/bulk-results.png" });
   expect([
     data.documents.length,
     data.applications.length,

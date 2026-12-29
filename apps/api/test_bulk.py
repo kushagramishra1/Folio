@@ -62,5 +62,7 @@ def test_demo(api):
         run(*args)
     with d.engine.connect() as c:
         assert len(d.rows(c, d.apps, o)) == len(d.rows(c, d.results, o)) == 35
+        assert {r["status"] for r in d.rows(c, d.apps, o)} == {"New", "Shortlisted", "On hold"}
+        assert len(d.rows(c, d.events, o, d.events.c.action == "Duplicate upload")) == 1
     assert seed(user, True) != o
     assert len(ok(api.get("dashboard/overview"))["roles"]) == 2

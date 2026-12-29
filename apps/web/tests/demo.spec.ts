@@ -20,13 +20,13 @@ test("isolated synthetic workspace and evidence matrix", async ({ page }) => {
     timeout: 180000,
   });
   await page.screenshot({
-    path: "../../docs/screens/demo.png",
+    path: "test-results/demo.png",
     fullPage: true,
   });
   await click("More");
   await click("Talent pool");
   await expect(page.locator("tbody tr")).toHaveCount(30);
-  await page.screenshot({ path: "../../docs/screens/matrix.png" });
+  await page.screenshot({ path: "test-results/matrix.png" });
   await page
     .getByLabel("Workspace", { exact: true })
     .selectOption({ label: "My workspace" });

@@ -1,8 +1,14 @@
 import { useState } from "react";
 type Call = <T>(path: string, body: unknown) => Promise<T>;
 type Options = { call: Call; refresh: () => Promise<unknown> };
-export function Team({ call, refresh, user }: { user: string } & Options) {
+export function Team({
+  call,
+  refresh,
+  user,
+  clients,
+}: { user: string; clients: { id: string; name: string }[] } & Options) {
   const [result, set] = useState("");
+  const [access, choose] = useState("admin");
   return (
     <>
       <h2>Workspace administrators</h2>
@@ -13,13 +19,17 @@ export function Team({ call, refresh, user }: { user: string } & Options) {
           const actor_id = new FormData(e.currentTarget).get("id");
           if (
             !confirm(
-              "Give this account full access to all clients, files, notes and decisions?",
+              access !== "admin"
+                ? "Invite this account with the selected role and client access?"
+                : "Give this account full access to all clients, files, notes and decisions?",
             )
           )
             return;
           try {
             const r = await call<{ token: string }>("/invitations", {
               actor_id,
+              access,
+              clients: new FormData(e.currentTarget).getAll("client"),
             });
             set("Private code valid for 24 hours · " + r.token);
           } catch (e) {
@@ -31,7 +41,25 @@ export function Team({ call, refresh, user }: { user: string } & Options) {
           Invite by account ID
           <input name="id" required minLength={36} maxLength={36} />
         </label>
-        <button>Create admin invitation</button>
+        <label>
+          Access
+          <select value={access} onChange={(e) => choose(e.target.value)}>
+            <option value="admin">Administrator</option>
+            <option value="recruiter">Recruiter</option>
+            <option value="hiring_manager">Hiring manager</option>
+            <option value="client_viewer">Client viewer</option>
+          </select>
+        </label>
+        {["recruiter", "hiring_manager"].includes(access) &&
+          clients.map((c) => (
+            <label key={c.id}>
+              <input type="checkbox" name="client" value={c.id} />
+              {c.name}
+            </label>
+          ))}
+        <button>
+          {access === "admin" ? "Create admin invitation" : "Create invitation"}
+        </button>
       </form>
       <form
         onSubmit={async (e) => {

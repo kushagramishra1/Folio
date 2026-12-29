@@ -66,6 +66,14 @@ def seed(u, reset=False):
             if not reset:
                 return old["org"]
             o = old["org"]
+            from fastapi import HTTPException
+
+            if any(x["source"] != "Demo" for x in d.rows(c, d.docs, o)):
+                raise HTTPException(
+                    409, "This demo contains additional uploads. Reset is disabled to protect them."
+                )
+            if len(d.rows(c, d.members, o)) != 1:
+                raise HTTPException(409, "Cannot reset a shared workspace.")
             for t in reversed(d.meta.sorted_tables):
                 if "org" in t.c:
                     c.execute(t.delete().where(t.c.org == o))
@@ -108,8 +116,10 @@ def seed(u, reset=False):
                 text += "\nNo experience with AWS."
             if i % 7 == 0:
                 text += "\nSkills: Git Git Git Git Git"
+            if i % 6 == 0:
+                text = text.replace("Next.js", "Next JS")
             ext, data = fixture(i, text)
-            ingest(
+            receipt = ingest(
                 c,
                 o,
                 u,
@@ -119,4 +129,50 @@ def seed(u, reset=False):
                 [vids[i % 6]] + ([vids[1]] if i % 6 == 0 else []),
                 "Demo",
             )
+            if i == 0:
+                ingest(c, o, u, name, name + "." + ext, data, [], "Demo")
+            if i in (0, 1, 2, 3):
+                aid, vid = d.one(c, d.jobs, o, receipt["batch"])["targets"][0]
+                d.audit(
+                    c,
+                    o,
+                    u,
+                    "Demo fixture",
+                    aid,
+                    version=vid,
+                    status="Shortlisted" if i < 2 else "On hold",
+                )
     return o
+
+
+def example_decision(c, o, actor, app, version, result, report):
+    """Replay only predefined fictional decisions, never infer them from scores."""
+    fixtures = d.rows(
+        c, d.events, o, d.events.c.action == "Demo fixture", d.events.c.subject == app["id"]
+    )
+    if not fixtures or fixtures[0]["details"]["version"] != version["id"]:
+        return
+    status = fixtures[0]["details"]["status"]
+    if not c.execute(
+        d.apps.update()
+        .where(d.apps.c.org == o, d.apps.c.id == app["id"], d.apps.c.revision == 0)
+        .values(status=status, revision=1)
+    ).rowcount:
+        return
+    criteria = version["criteria"]
+    d.audit(
+        c,
+        o,
+        actor,
+        "Decision",
+        app["id"],
+        previous="New",
+        status=status,
+        reason="Synthetic example decision",
+        notes="",
+        role=criteria["title"],
+        client=criteria["client"],
+        version=version["number"],
+        result=result,
+        snapshot=report,
+    )

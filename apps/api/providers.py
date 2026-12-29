@@ -37,14 +37,32 @@ class Input(BaseModel):
     text: str = Field(min_length=3, max_length=14000)
 
 
-def config(org):
-    provider = os.getenv("AI_PRIMARY_PROVIDER", "").lower()
+def config(org, provider=None):
+    provider = provider or os.getenv("AI_PRIMARY_PROVIDER", "groq").lower()
+    if provider == "ollama" and (
+        os.getenv("VERCEL")
+        or os.getenv("APP_ENV", "production" if os.getenv("SUPABASE_URL") else "local") != "local"
+    ):
+        return None, "Local inference disabled"
+    if (
+        provider != "ollama"
+        and os.getenv("FREE_TIER_ONLY", "true").lower() == "true"
+        and (
+            os.getenv("VERCEL")
+            or os.getenv("APP_ENV", "production" if os.getenv("SUPABASE_URL") else "local")
+            != "local"
+        )
+        and os.getenv(provider.upper() + "_FREE_CONFIRMED") != "true"
+    ):
+        return None, "Free account confirmation required"
     if provider not in ("groq", "gemini", "ollama"):
         return None, "AI_PRIMARY_PROVIDER unset or unsupported"
     if org not in os.getenv("AI_APPROVED_ORGS", "").split(","):
         return None, "Workspace missing from AI_APPROVED_ORGS"
     model = os.getenv(provider.upper() + "_MODEL", "")
-    if not re.fullmatch("[A-Za-z0-9_.:-]+", model):
+    if ("/" in model and provider != "groq") or not re.fullmatch(
+        r"(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9_.:-]+", model
+    ):
         return None, provider.upper() + "_MODEL missing or invalid"
     if provider != "ollama" and not os.getenv(provider.upper() + "_API_KEY"):
         return None, provider.upper() + "_API_KEY missing"
@@ -67,9 +85,41 @@ def validate(raw, text):
 
 
 async def generate(org, source, task="job", transport=None):
-    cfg, status = config(org)
-    if not cfg:
-        raise HTTPException(503, status)
+    import asyncio
+
+    last = HTTPException(503, "AI unavailable")
+    for provider in dict.fromkeys(
+        [
+            os.getenv("AI_PRIMARY_PROVIDER", "groq").lower(),
+            os.getenv("AI_FALLBACK_PROVIDER", "").lower(),
+        ]
+    ):
+        if not provider:
+            continue
+        cfg, status = config(org, provider)
+        if not cfg:
+            if last.status_code == 503:
+                last = HTTPException(503, status)
+            continue
+        for attempt in range(1 + min(2, max(0, int(os.getenv("AI_MAX_RETRIES", "1"))))):
+            try:
+                result = await asyncio.wait_for(
+                    invoke(cfg, source, task, transport),
+                    min(20, float(os.getenv("AI_REQUEST_TIMEOUT", "8"))),
+                )
+                result["metrics"]["retries"] = attempt
+                return result
+            except asyncio.TimeoutError:
+                last = HTTPException(503, "Provider timeout")
+            except HTTPException as exc:
+                last = exc
+                if exc.status_code == 429:
+                    break
+            await asyncio.sleep(0.2)
+    raise last
+
+
+async def invoke(cfg, source, task, transport):
     provider, model = cfg
     text = redact(source)
     instruction = (
@@ -88,6 +138,7 @@ async def generate(org, source, task="job", transport=None):
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 2048,
         "temperature": 0,
         "response_format": {"type": "json_object"},
     }
@@ -96,7 +147,11 @@ async def generate(org, source, task="job", transport=None):
         headers["x-goog-api-key"] = os.environ["GEMINI_API_KEY"]
         body = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+            "generationConfig": {
+                "maxOutputTokens": 2048,
+                "temperature": 0,
+                "responseMimeType": "application/json",
+            },
         }
     elif provider == "groq":
         url = "https://api.groq.com/openai/v1/chat/completions"
@@ -114,33 +169,31 @@ async def generate(org, source, task="job", transport=None):
     async with httpx.AsyncClient(
         transport=transport, timeout=float(os.getenv("AI_REQUEST_TIMEOUT", "25")), trust_env=False
     ) as client:
-        for attempt in range(2):
-            try:
-                r = await client.post(url, json=body, headers=headers)
-                if r.status_code == 429:
-                    raise HTTPException(429, "Provider quota exhausted")
-                r.raise_for_status()
-                obj = r.json()
-                raw = (
-                    obj["candidates"][0]["content"]["parts"][0]["text"]
-                    if provider == "gemini"
-                    else obj["choices"][0]["message"]["content"]
-                )
-                output = validate(raw, text)
-                return dict(
-                    passages=[x.model_dump() for x in output.passages],
-                    metrics=dict(
-                        provider=provider,
-                        model=model,
-                        prompt=1,
-                        retries=attempt,
-                        latency_ms=int(1000 * (time.monotonic() - start)),
-                    ),
-                )
-            except (ValueError, KeyError, TypeError, IndexError):
-                if attempt:
-                    raise HTTPException(502, "Model output failed citation or schema checks")
-            except httpx.HTTPError:
-                raise HTTPException(
-                    503, "Provider request failed. Check credentials and connectivity."
-                )
+        try:
+            r = await client.post(url, json=body, headers=headers)
+            if r.status_code == 429:
+                raise HTTPException(429, "Provider quota exhausted")
+            r.raise_for_status()
+            obj = r.json()
+            raw = (
+                obj["candidates"][0]["content"]["parts"][0]["text"]
+                if provider == "gemini"
+                else obj["choices"][0]["message"]["content"]
+            )
+            output = validate(raw, text)
+            return dict(
+                passages=[x.model_dump() for x in output.passages],
+                metrics=dict(
+                    provider=provider,
+                    model=model,
+                    tokens=obj.get("usage", {}).get("total_tokens")
+                    or obj.get("usageMetadata", {}).get("totalTokenCount"),
+                    prompt=1,
+                    retries=0,
+                    latency_ms=int(1000 * (time.monotonic() - start)),
+                ),
+            )
+        except (ValueError, KeyError, TypeError, IndexError):
+            raise HTTPException(502, "Model output failed citation or schema checks")
+        except httpx.HTTPError:
+            raise HTTPException(503, "Provider request failed. Check credentials and connectivity.")

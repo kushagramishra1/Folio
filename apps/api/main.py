@@ -1,3 +1,6 @@
+import hmac, shutil, datetime as dt, httpx
+from sqlalchemy import text as sql
+from auth import member, allowed
 import hashlib, os, json, zipfile
 from typing import Literal
 from fastapi import (
@@ -14,7 +17,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy.exc import NoResultFound, IntegrityError
+from sqlalchemy.exc import NoResultFound, IntegrityError, SQLAlchemyError
 import db as d
 import queries, time
 from collections import deque, defaultdict
@@ -27,12 +30,12 @@ from sandbox import extract, Quarantined
 from scoring import ats, units, description_skills
 from reports import export
 
-app = FastAPI(title="Folio", version="1.0")
+app = FastAPI(title="Folio", version="1.0", openapi_url="/openapi.json" if d.local else None)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("ALLOWED_ORIGINS", "http://localhost:3126,http://127.0.0.1:3126").split(
-        ","
-    ),
+    allow_origins=os.getenv(
+        "ALLOWED_ORIGINS", "http://localhost:3126,http://127.0.0.1:3126" if d.local else ""
+    ).split(","),
     allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Authorization", "Content-Type", "X-Workspace", "Idempotency-Key"],
 )
@@ -78,6 +81,11 @@ async def secure(req: Request, call_next):
     return res
 
 
+@app.exception_handler(SQLAlchemyError)
+def database_error(req, exc):
+    return JSONResponse({"detail": "Database unavailable. Please retry."}, 503)
+
+
 @app.exception_handler(NoResultFound)
 def missing(req, e):
     return JSONResponse({"detail": "Record not found"}, 404)
@@ -88,16 +96,53 @@ def conflict(req, e):
     return JSONResponse({"detail": "Conflict. Refresh and retry."}, 409)
 
 
+@app.get("/api/health")
 @api.get("/health")
 def health():
     return {"status": "up"}
 
 
+@app.get("/api/health/ready")
 @api.get("/health/ready")
 def ready():
-    with d.engine.connect() as c:
-        c.execute(d.jobs.select().limit(0))
-    return {"database": "connected", "environment": "local" if d.local else "hosted"}
+    try:
+        with d.engine.connect() as c:
+            c.execute(d.jobs.select().limit(0))
+            if not d.local and c.scalar(sql("select version_num from alembic_version")) != "003":
+                raise ValueError()
+    except Exception:
+        raise HTTPException(503, "Not ready") from None
+    return {"status": "ready"}
+
+
+@app.exception_handler(httpx.HTTPError)
+def unavailable(req, exc):
+    return JSONResponse({"detail": "Storage unavailable. Retry shortly."}, 503)
+
+
+@app.post("/api/internal/process-jobs")
+def process(authorization: str = Header("")):
+    secret = os.getenv("CRON_SECRET", "")
+    if len(secret) < 32 or not hmac.compare_digest(
+        authorization.encode(), ("Bearer " + secret).encode()
+    ):
+        raise HTTPException(401, "Invalid authorization")
+    from worker import bounded
+
+    result = bounded()
+    if not d.local:
+        cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)).isoformat()
+        with d.engine.connect() as c:
+            expired = (
+                c.execute(d.uploads.select().where(d.uploads.c.created < cutoff).limit(2))
+                .mappings()
+                .all()
+            )
+        for item in expired:
+            storage.remove(item["org"], hashlib.sha256(item["id"].encode()).hexdigest(), "document")
+            with d.engine.begin() as c:
+                c.execute(d.uploads.delete().where(d.uploads.c.id == item["id"]))
+    return result
 
 
 class Client(BaseModel):
@@ -112,9 +157,9 @@ def client(body: Client, id: str = "", s=access):
     with d.engine.begin() as c:
         if id:
             d.one(c, d.clients, o, id)
-            d.change(c, d.clients, o, id, **body.model_dump())
+            d.change(c, d.clients, o, id, **{**body.model_dump(), "archived": int(body.archived)})
         else:
-            id = d.add(c, d.clients, org=o, **body.model_dump())
+            id = d.add(c, d.clients, org=o, **{**body.model_dump(), "archived": int(body.archived)})
         d.audit(c, o, u, "Saved client", id)
         return id
 
@@ -131,7 +176,7 @@ class Role(BaseModel):
 
 
 @api.post("/jobs")
-def role(body: Role, id: str = "", s=access):
+def role(body: Role, id: str = "", s=Depends(member)):
     o, u = s
     criteria = units(body.required + "," + body.preferred)
     if len(criteria) > 80 or any(len(k) > 150 or not any(c.isalnum() for c in k) for k in criteria):
@@ -141,6 +186,7 @@ def role(body: Role, id: str = "", s=access):
     ):
         raise HTTPException(422, "Approve at least one skill before opening")
     with d.engine.begin() as c:
+        allowed(c, s, [body.client], True)
         if d.one(c, d.clients, o, body.client)["archived"]:
             raise HTTPException(409, "Client archived")
         data = dict(
@@ -207,7 +253,7 @@ def enqueue(c, o, u, doc, vids, key):
     return bid
 
 
-def ingest(c, o, u, name, filename, data, vids, source="Upload"):
+def ingest(c, o, u, name, filename, data, vids, source="Upload", stored=False):
     validate(filename, data)
     digest = hashlib.sha256(data).hexdigest()
     existing = d.rows(c, d.docs, o, d.docs.c.digest == digest)
@@ -222,7 +268,7 @@ def ingest(c, o, u, name, filename, data, vids, source="Upload"):
             filename=filename,
             source=source,
             digest=digest,
-            original=storage.put(o, digest, data),
+            original=b"" if stored else storage.put(o, digest, data),
         )
     )
     if existing:
@@ -270,7 +316,10 @@ class UploadOutcome(BaseModel):
 def bulk_upload(
     files: list[UploadFile], versions: list[str] = Form(...), s=access
 ) -> list[UploadOutcome]:
-    if not 1 <= len(files) <= 100 or not 1 <= len(versions) <= 20:
+    if (
+        not 1 <= len(files) <= min(100, int(os.getenv("MAX_BATCH_SIZE", "100")))
+        or not 1 <= len(versions) <= 20
+    ):
         raise HTTPException(422, "Choose 1–100 resumes and 1–20 roles")
     if sum(f.size or 0 for f in files) > 32 * 1024 * 1024:
         raise HTTPException(413, "Split this upload into groups under 32 MB")
@@ -333,12 +382,26 @@ class Batch(BaseModel):
 
 
 @api.post("/screening/multi-role", status_code=202)
-def multi(body: Batch, idempotency_key: str = Header(min_length=1, max_length=120), s=access):
+def multi(
+    body: Batch, idempotency_key: str = Header(min_length=1, max_length=120), s=Depends(member)
+):
     o, u = s
     with d.engine.begin() as c:
+        if len(body.resume_version_ids) > int(os.getenv("MAX_BATCH_SIZE", "100")):
+            raise HTTPException(422, "Batch size limit exceeded")
+        authorize_versions(c, s, body.role_version_ids)
         for doc in body.resume_version_ids:
             d.one(c, d.docs, o, doc)
-        fp = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+            if d.rows(c, d.members, o, d.members.c.actor == u)[0]["access"] != "admin":
+                assigned = {
+                    x["client"] for x in d.rows(c, d.assignments, o, d.assignments.c.actor == u)
+                }
+                if not any(
+                    d.one(c, d.roles, o, x["role"])["client"] in assigned
+                    for x in d.rows(c, d.apps, o, d.apps.c.doc == doc)
+                ):
+                    raise HTTPException(403, "Document access required")
+        fp = hashlib.sha256((u + body.model_dump_json()).encode()).hexdigest()
         previous = d.rows(
             c,
             d.events,
@@ -390,6 +453,17 @@ def control(id: str, action: Literal["retry", "cancel"], s=access):
         d.audit(c, o, u, action, id)
 
 
+@api.post("/screening/jobs/{id}/retry")
+def retry(id: str, s=access):
+    return control(id, "retry", s)
+
+
+@api.post("/screening/jobs/{id}/cancel")
+def cancel(id: str, s=access):
+    return control(id, "cancel", s)
+
+
+@api.get("/screening/jobs/{id}")
 @api.get("/screening/batches/{id}")
 def progress(id: str, s=access):
     with d.engine.connect() as c:
@@ -403,6 +477,10 @@ def download(id: str, s=access):
         if not doc["extraction"] or (not d.local and doc["extraction"].get("scan") != "Cleared"):
             raise HTTPException(409, "Original pending clearance")
         d.audit(c, *s, "Downloaded original", id)
+        if not d.local:
+            from fastapi.responses import RedirectResponse
+
+            return RedirectResponse(storage.sign(s[0], doc["digest"]), 303)
         return Response(
             storage.get(doc),
             media_type="application/octet-stream",
@@ -424,11 +502,12 @@ class Review(BaseModel):
 
 
 @api.post("/applications/{id}")
-def review(id: str, body: Review, s=access):
+def review(id: str, body: Review, s=Depends(member)):
     o, u = s
     with d.engine.begin() as c:
         a = d.one(c, d.apps, o, id)
         r = d.one(c, d.roles, o, a["role"])
+        allowed(c, s, [r["client"]], body.action in ("Decision", "Correction"))
         x = d.apps.c
         values = dict(revision=a["revision"] + 1)
         details = body.model_dump(exclude={"action"})
@@ -461,7 +540,7 @@ class Text(BaseModel):
 
 
 @api.post("/ats/check-text")
-def check(body: Text, pdf: bool = False, s=access):
+def check(body: Text, pdf: bool = False, s=Depends(member)):
     report = ats(body.text)
     if pdf:
         return export(
@@ -509,9 +588,65 @@ def overview(c, o):
 
 
 @api.get("/dashboard/overview")
-def dashboard(s=access):
+def dashboard(s=Depends(member)):
+    o, u = s
     with d.engine.connect() as c:
-        return overview(c, s[0])
+        membership = d.rows(c, d.members, o, d.members.c.actor == u)[0]
+        if membership["access"] == "admin":
+            return overview(c, o)
+        ids = (
+            {row["client"] for row in d.rows(c, d.assignments, o, d.assignments.c.actor == u)}
+            if membership["access"] in ("recruiter", "hiring_manager")
+            else set()
+        )
+        clients = d.rows(c, d.clients, o, d.clients.c.id.in_(ids))
+        roles = d.rows(c, d.roles, o, d.roles.c.client.in_(ids))
+        role_ids = [r["id"] for r in roles]
+        apps = d.rows(c, d.apps, o, d.apps.c.role.in_(role_ids))
+        app_ids = {row["id"] for row in apps}
+        docs = [
+            {k: v for k, v in row.items() if k not in ("original", "digest")}
+            for row in d.rows(c, d.docs, o, d.docs.c.id.in_({r["doc"] for r in apps}))
+        ]
+        jobs = [
+            {
+                **row,
+                "targets": [pair for pair in row["targets"] if pair[0] in app_ids],
+                "request_key": "",
+                "fingerprint": "",
+            }
+            for row in d.rows(c, d.jobs, o, d.jobs.c.doc.in_([doc["id"] for doc in docs]))
+            if any(pair[0] in app_ids for pair in row["targets"])
+        ]
+        return dict(
+            clients=clients,
+            roles=roles,
+            versions=d.rows(c, d.versions, o, d.versions.c.role.in_(role_ids)),
+            applications=apps,
+            documents=docs,
+            results=d.rows(c, d.results, o, d.results.c.application.in_(app_ids)),
+            jobs=jobs,
+            events=d.rows(
+                c,
+                d.events,
+                o,
+                d.events.c.subject.in_(app_ids),
+                d.events.c.action.in_(
+                    [
+                        "Note",
+                        "Decision",
+                        "Interview",
+                        "Question",
+                        "Feedback",
+                        "Correction",
+                        "Screened",
+                    ]
+                ),
+            ),
+            members=[membership],
+            shares=[],
+            provider=providers.config(o)[1],
+        )
 
 
 class Report(BaseModel):
@@ -561,13 +696,29 @@ def report(body: Report, s=access):
                     d.now(),
                 ]
             )
-        d.audit(c, o, u, "Generated report", d.uid(), count=len(body.ids), anonymous=body.anonymous)
-        return export(rows, body.format, "Folio | Role evidence")
+        report_id = d.uid()
+        d.audit(
+            c, o, u, "Generated report", report_id, count=len(body.ids), anonymous=body.anonymous
+        )
+    response = export(rows, body.format, "Folio | Role evidence")
+    if not d.local:
+        digest = hashlib.sha256(response.body).hexdigest()
+        storage.put(o, digest, response.body, "report")
+        with d.engine.begin() as c:
+            d.add(c, d.artifacts, id=report_id, org=o, actor=u, format=body.format, digest=digest)
+    return response
+
+
+@api.get("/reports/{id}/link")
+def report_link(id: str, s=access):
+    with d.engine.connect() as c:
+        artifact = d.one(c, d.artifacts, s[0], id)
+    return storage.sign(s[0], artifact["digest"], kind="report")
 
 
 @api.post("/demo")
 def demo(reset: bool = False, u: str = Depends(__import__("auth").actor)):
-    if not d.local or os.getenv("DEMO_MODE", "true") != "true":
+    if os.getenv("DEMO_MODE", "true" if d.local else "false") != "true":
         raise HTTPException(403, "Demo disabled")
     from demo import seed
 
@@ -578,6 +729,18 @@ def demo(reset: bool = False, u: str = Depends(__import__("auth").actor)):
 def status(s=access):
     return {
         "inference": providers.config(s[0])[1],
+        "database": ready()["status"],
+        "migration": "003" if not d.local else "local",
+        "auth": bool(os.getenv("SUPABASE_URL")),
+        "fallback": providers.config(s[0], os.getenv("AI_FALLBACK_PROVIDER"))[1]
+        if os.getenv("AI_FALLBACK_PROVIDER")
+        else "Disabled",
+        "storage": storage.healthy() if not d.local else "local",
+        "processor": len(os.getenv("CRON_SECRET", "")) >= 32,
+        "ocr": bool(
+            os.getenv("OCR_ENABLED") == "true"
+            and shutil.which(os.getenv("TESSERACT_PATH") or "tesseract")
+        ),
         "vendors": {
             k: "Not implemented"
             for k in (
@@ -610,6 +773,120 @@ async def analyze(body: providers.Input, s=access):
     with d.engine.begin() as c:
         d.audit(c, *s, "Analyzed description", d.uid(), **output["metrics"])
     return output
+
+
+class Ticket(BaseModel):
+    filename: str = Field(min_length=1, max_length=150, pattern=r"^[^/\\\x00-\x1f]+\.[a-zA-Z0-9]+$")
+    size: int = Field(gt=0, le=int(os.getenv("MAX_UPLOAD_SIZE_MB", "8")) * 1048576)
+    versions: list[str] = Field(min_length=1, max_length=20)
+
+
+def authorize_versions(c, s, versions):
+    roles = [d.one(c, d.roles, s[0], d.one(c, d.versions, s[0], v)["role"]) for v in versions]
+    allowed(c, s, [r["client"] for r in roles], True)
+
+
+@api.post("/uploads")
+def ticket(body: Ticket, s=Depends(member)):
+    if d.local or body.filename.lower().rsplit(".", 1)[-1] not in (
+        "pdf",
+        "docx",
+        "txt",
+        "jpg",
+        "jpeg",
+        "png",
+    ):
+        raise HTTPException(422, "Unsupported upload")
+    with d.engine.begin() as c:
+        authorize_versions(c, s, body.versions)
+        i = d.add(c, d.uploads, org=s[0], actor=s[1], **body.model_dump())
+    return dict(
+        id=i, url=storage.sign(s[0], hashlib.sha256(i.encode()).hexdigest(), True, "document")
+    )
+
+
+@api.post("/uploads/{id}/complete", status_code=202)
+def complete(id: str, s=Depends(member)):
+    o, u = s
+    with d.engine.connect() as c:
+        t = d.one(c, d.uploads, o, id)
+        if t["actor"] != u or d.local:
+            raise HTTPException(403, "Upload owner required")
+        authorize_versions(c, s, t["versions"])
+        if t["receipt"]:
+            return t["receipt"]
+        if dt.datetime.fromisoformat(t["created"]) + dt.timedelta(hours=2) < dt.datetime.now(
+            dt.timezone.utc
+        ):
+            raise HTTPException(410, "Upload expired")
+    key = hashlib.sha256(id.encode()).hexdigest()
+    data = storage.fetch(o, key, "document")
+    if len(data) != t["size"]:
+        raise HTTPException(422, "Size mismatch")
+    filename = t["filename"]
+    checked(filename, data)
+    storage.put(o, hashlib.sha256(data).hexdigest(), data)
+    with d.engine.begin() as c:
+        locked = (
+            c.execute(
+                d.uploads.select()
+                .where(d.uploads.c.id == id, d.uploads.c.org == o)
+                .with_for_update()
+            )
+            .mappings()
+            .one()
+        )
+        if locked["receipt"]:
+            return locked["receipt"]
+        authorize_versions(c, s, t["versions"])
+        result = dict(
+            filename=filename,
+            **ingest(
+                c, o, u, filename.rsplit(".", 1)[0], filename, data, t["versions"], stored=True
+            ),
+        )
+        d.change(c, d.uploads, o, id, receipt=result)
+    return result
+
+
+@api.post("/resumes/{id}/delete-original")
+def delete_original(id: str, s=access):
+    if d.local:
+        raise HTTPException(409, "Available only for private Storage")
+    with d.engine.begin() as c:
+        doc = d.one(c, d.docs, s[0], id)
+        if d.rows(
+            c,
+            d.jobs,
+            s[0],
+            d.jobs.c.doc == id,
+            d.jobs.c.stage.in_(["Queued", "Parsing", "Matching"]),
+        ):
+            raise HTTPException(409, "Wait for screening to finish")
+        if doc["original"]:
+            raise HTTPException(409, "Migrate the legacy original first")
+        storage.remove(s[0], doc["digest"], "resume")
+        d.audit(c, *s, "Deleted original", id)
+    return True
+
+
+@api.post("/organization/settings")
+def organization_settings(body: dict[str, str], s=access):
+    with d.engine.begin() as c:
+        rows = d.rows(c, d.settings, s[0])
+        if rows:
+            d.change(c, d.settings, s[0], rows[0]["id"], preferences=body)
+        else:
+            d.add(c, d.settings, org=s[0], preferences=body)
+        d.audit(c, *s, "Updated preferences", s[0])
+    return True
+
+
+@api.get("/organization/settings")
+def read_settings(s=access):
+    with d.engine.connect() as c:
+        rows = d.rows(c, d.settings, s[0])
+        return rows[0]["preferences"] if rows else {}
 
 
 app.include_router(api)

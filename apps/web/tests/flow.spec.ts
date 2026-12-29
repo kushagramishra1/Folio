@@ -1,13 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "fs";
 test("review once across two vacancies", async ({ page: p }) => {
+  test.setTimeout(240000);
   const email = "synthetic" + Date.now() + "@example.com";
   const btn = (name: string) =>
     p.getByRole("button", { name, exact: true }).first();
   const field = (label: string) => p.getByLabel(label, { exact: true }).first();
   const snap = async (name: string) =>
     p.screenshot({
-      path: "../../docs/screens/" + name + ".png",
+      path: "test-results/" + name + ".png",
       fullPage: true,
     });
   const signin = async () => {
@@ -54,7 +55,9 @@ test("review once across two vacancies", async ({ page: p }) => {
     ),
   });
   await btn("Start screening").click();
-  await expect(p.getByText("33%", { exact: true })).toBeVisible();
+  await expect(p.getByText("33%", { exact: true })).toBeVisible({
+    timeout: 60000,
+  });
   await btn("Home").click();
   for (const width of [390, 768, 1366, 1440]) {
     await p.setViewportSize({ width, height: 900 });

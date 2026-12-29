@@ -14,7 +14,7 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
   page: p,
   browser,
 }) => {
-  const { overview } = await workspace(p);
+  const { overview, headers } = await workspace(p);
   await click(p, "Open role");
   await click(p, "Add resumes");
   await p.getByLabel("Resume files").setInputFiles(file(7));
@@ -93,6 +93,21 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
   const guest = await browser.newPage();
   try {
     await guest.goto(url);
+    await expect(guest.getByLabel("Email")).toBeVisible();
+    const viewer = await workspace(guest, 1);
+    const base = "http://127.0.0.1:8126/api/v1";
+    const invite = await p.request.post(base + "/invitations", {
+      headers,
+      data: { actor_id: viewer.me.id, access: "client_viewer" },
+    });
+    expect(invite.ok()).toBeTruthy();
+    const accepted = await guest.request.post(base + "/invitations/accept", {
+      headers: viewer.headers,
+      data: await invite.json(),
+    });
+    expect(accepted.ok()).toBeTruthy();
+    await guest.goto(url);
+    await guest.reload();
     await click(guest, "Open shared shortlist");
     await expect(guest.getByText(/Candidate 1/)).toBeVisible();
     await expect(guest.locator("body")).not.toContainText("Applicant 7");
