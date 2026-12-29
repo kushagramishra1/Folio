@@ -12,6 +12,7 @@ Use Python 3.12 and Node 24. From the repository root run the following in Power
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r apps/api/requirements.txt
 npm.cmd --prefix apps/web ci
+$env:FOLIO_LOCAL_PROXY="1"
 npm.cmd --prefix apps/web run build
 ~~~
 
@@ -25,4 +26,4 @@ $env:DATABASE_URL="sqlite:///synthetic-test.db"
 ..\..\.venv\Scripts\python.exe -m uvicorn main:app --port 8126 --no-access-log
 ~~~
 
-Repeat the first three lines in a second terminal and run `..\..\.venv\Scripts\python.exe worker.py`. From the root in a third terminal run `npm.cmd --prefix apps/web run start -- -p 3126 -H 127.0.0.1`. Open http://127.0.0.1:3126. Local accounts and files remain isolated. For cloud staging configure the root environment first, migrate Supabase, rebuild Next and use the same server commands without the local overrides. Use Cron for hosted processing.
+Repeat the first three lines in a second terminal and run `..\..\.venv\Scripts\python.exe worker.py`. From the root in a third terminal run `npm.cmd --prefix apps/web run start -- -p 3126 -H 127.0.0.1`. Open http://127.0.0.1:3126. Local accounts and files remain isolated. For cloud staging configure the root environment first, migrate Supabase, rebuild Next and use the same server commands without the Python local overrides. Keep FOLIO_LOCAL_PROXY only when running the frontend and API together on your development machine. Use Cron for hosted processing.

@@ -24,8 +24,11 @@ jobs:
           ALLOWED_ORIGINS=http://127.0.0.1:3126 uvicorn main:app --port 8126 --no-access-log &
           python worker.py &
       - working-directory: apps/web
+        env:
+          FOLIO_TEST_MODE: "1"
         run: |
           npm ci
+          node --test config.test.mjs
           npx playwright install --with-deps chromium
           npm run build
           npm run start -- -p 3126 &

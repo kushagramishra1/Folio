@@ -103,7 +103,8 @@ function friendly(err: unknown) {
     return "The service could not complete your request. If the email did not arrive, try again later.";
   if (code === "unexpected_failure")
     return "Email delivery failed. Please try again later.";
-  if (!status) return "Connection interrupted. Check your network and retry.";
+  if (!status)
+    return "Connection interrupted. Unable to connect to the authentication service. Please retry.";
   return "Check your details and try again.";
 }
 export function CloudLogin({ client }: { client: SupabaseClient }) {
@@ -493,10 +494,19 @@ export async function directUpload(
         size: upload.size,
         versions: form.getAll("versions"),
       });
-      const response = await fetch(ticket.url, {
+      const target = new URL(ticket.url);
+      if (
+        target.origin !== url ||
+        !target.pathname.startsWith("/storage/v1/object/upload/sign/")
+      )
+        throw Error("Invalid storage destination.");
+      const response = await fetch(target, {
+        redirect: "error",
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream", apikey: key! },
         body: upload,
+      }).catch(() => {
+        throw Error("Unable to connect to private storage. Retry this file.");
       });
       if (!response.ok) throw Error("Storage upload failed. Retry this file.");
       rows.push(

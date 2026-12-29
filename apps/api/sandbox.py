@@ -13,7 +13,7 @@ def scan(data):
     scanner = os.getenv("CLAMSCAN_PATH")
     if not scanner:
         if (
-            os.getenv("VERCEL")
+            (os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
             or os.getenv("APP_ENV", "production" if os.getenv("SUPABASE_URL") else "local")
             != "local"
             or os.getenv("ENVIRONMENT", "local") != "local"
@@ -42,8 +42,10 @@ def scan(data):
 def extract(filename, data):
     suffix = Path(filename).suffix.lower()
     # Strict UTF-8 input is handled as pasted text. Never release its original.
-    if suffix == ".txt" and not os.getenv("CLAMSCAN_PATH") and (
-        os.getenv("VERCEL") or os.getenv("SUPABASE_URL")
+    if (
+        suffix == ".txt"
+        and not os.getenv("CLAMSCAN_PATH")
+        and ((os.getenv("VERCEL") or os.getenv("VERCEL_ENV")) or os.getenv("SUPABASE_URL"))
     ):
         output = parse(filename, data)
         output["scan"] = "Text only - original restricted"

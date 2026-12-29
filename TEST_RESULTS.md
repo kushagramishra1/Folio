@@ -2,15 +2,15 @@
 
 |Feature|Implemented|Tested|Remaining work|
 |---|---|---|---|
-|FastAPI, scoring and reporting|Implemented and verified|24 pytest cases passed, including 100 documents across four roles, ATS, decisions, PDF, XLSX and CSV|Two upstream deprecation warnings|
+|FastAPI, scoring and reporting|Implemented and verified|26 pytest cases passed, including 100 documents across four roles, ATS, decisions, PDF, XLSX and CSV|Two upstream deprecation warnings|
 |Activity and demo|Implemented and verified|30 documents, 35 applications, duplicate replay, fixture decisions and reset|Hosted performance|
 |PostgreSQL|Implemented and verified|Temporary PostgreSQL 19, Alembic 003, two workspaces, simultaneous dispatch, grants and restrictive RLS for SELECT, INSERT, UPDATE, DELETE on clients|Live Supabase client TLS, 003, required indexes, rollback and two-tenant CRUD policy tests passed|
 |Auth|Implemented and verified by API|Live generated signup and recovery OTPs, ES256 validation, password update, login, refresh, logout and synthetic user cleanup|Both branded emails confirmed by the designated recipient. Production browser session pending|
 |Storage|Implemented and verified|Ticket replay, scope checks, invalid paths, three private buckets, live signed upload/read, unsigned denial and cleanup|Local Edge against hosted Supabase passed. Production browser upload pending|
 |AI|Implemented and verified|Separate live synthetic calls returned three validated skill citations each. Groq used 819 tokens and Gemini used 406. Fallback tested with mocked errors|Authorize selected workspace IDs|
 |Cron|Requires manual configuration|Bearer guard, lease recovery, cancellation, serverless dispatch and PostgreSQL locks|Extensions, Vault and disabled schedule installed. Add the production origin and verify HTTP delivery|
-|Vercel|Requires manual configuration|Root schema instance, Linux Python 3.12 wheel resolution dry run, local Next production build, TypeScript, same-origin health and dashboard routes|Protected Preview built both services. Production rollout pending|
-|Playwright|Implemented and verified|10 Edge workflows passed on the isolated build. Two intercepted OTP tests passed on the Supabase build. A prior corrupt-document timeout passed in isolation and in the full rerun. Live account tests are described below|Production end-to-end workflow|
+|Vercel|Requires manual configuration|Root schema instance, Linux Python 3.12 wheel resolution dry run, local Next production build, TypeScript, same-origin health and dashboard routes|Protected Preview built both services. Unified production deployment verified before hardening|
+|Playwright|Implemented and verified|11 Edge workflows passed on the isolated build. Two intercepted OTP tests passed on the Supabase build. A prior corrupt-document timeout passed in isolation and in the full rerun. Live account tests are described below|Production end-to-end workflow|
 
 Sam Verma scored 5/5 required, 1/5 preferred and 6/10 overall (60%) for Frontend. Backend had 2/4 required, 0/2 preferred and 2/6 overall (33%). The deterministic evaluation had 24 synthetic cases, precision, recall and F1 of 1.0 on those fixtures. TXT, PDF and DOCX parsed. Image text was unavailable with OCR disabled. This is not a general accuracy estimate.
 
@@ -24,7 +24,7 @@ The local production build and FastAPI connected to the designated Supabase proj
 
 The live browser exercised two roles, a screening decision, shortlist, CSV export, logout and sign-in. The ATS screen read PDF, DOCX and PNG fixtures with on-device extraction. A PDF went through signed private text upload and a manually invoked local job endpoint. The endpoint rejected an unauthenticated request and processed one synthetic job with AI metrics when authorized. Temporary workspaces and users for these browser runs were removed.
 
-Public-only Vercel Preview served the UI, API liveness and reader assets. Workspace requests and readiness returned 503 by design. The existing production homepage returned 200 and its API returned 404. Cron remains inactive. Neither production credentials nor scheduled HTTP delivery have been validated on the new build. The browser scenarios do not establish exhaustive coverage of every permission-specific control.
+Public-only Vercel Preview served the UI, API liveness and reader assets. Workspace requests and readiness returned 503 by design. The initial web-only deployment returned API 404s. Release e5332a4 served both services, processed synthetic text and passed two scheduled HTTP checks. The browser scenarios do not establish exhaustive coverage of every permission-specific control.
 
 ## Reproduction
 
@@ -43,3 +43,11 @@ Pop-Location
 ~~~
 
 On a disposable local PostgreSQL cluster only, use the foliotest superuser, create no-login roles anon and authenticated, apply Alembic, then run scripts/verify_postgres.py from apps/api. It creates synthetic records and restrictive policies. Never point it at a shared or production environment.
+
+## Production incident regression
+
+A replay of the signup request helper from fd1a52c in isolated Edge, with the loopback request intercepted, produced TypeError Failed to fetch. The old client submitted a POST to http://127.0.0.1:8126/api/v1/auth/session?signup=true from the visitor's browser. There was no HTTP response. This replay cannot determine the precise network error in the original browser session.
+
+Node configuration tests check Production and Preview with deliberately stale local overrides, missing settings and invalid Supabase origins. Edge exercises HTML routing errors, expired sessions and the exact Supabase Auth and application destinations. The server tests cover Ollama denial and unavailable database behavior. The public Google report classified the old hostname as unsafe and returned no data for the stable hostname. Only a verified site owner can inspect the private Search Console report. Do not treat automated application tests as reputation clearance.
+
+The Auth API still returned a loopback fallback for generated test links. Set the stable HTTPS production origin in Authentication → URL Configuration, verify the exact redirect allow list and retest. OTP verification uses codes directly. The link fallback and the original local API request are separate findings.

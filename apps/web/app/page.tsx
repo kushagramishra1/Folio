@@ -121,7 +121,7 @@ type Data = {
   events: EventRow[];
   members: { actor: string; access: string }[];
 };
-const base = (process.env.NEXT_PUBLIC_API_URL || "") + "/api/v1";
+const base = "/api/v1";
 const sample =
   "Sam Verma\nsam@example.com\nSkills: Next JS, React, TypeScript, JavaScript, Tailwind CSS, Git, SQL\nProjects: Built a storefront using Next JS and React.\n2023 – Present";
 const stages = [
@@ -411,6 +411,7 @@ function Folio() {
     key = "",
   ): Promise<T> {
     const res = await fetch(base + path, {
+      redirect: download ? "follow" : "error",
       method: body === undefined ? "GET" : "POST",
       headers: {
         Authorization: "Bearer " + token,
@@ -421,7 +422,17 @@ function Folio() {
           : { "Content-Type": "application/json" }),
       },
       body: body instanceof FormData ? body : JSON.stringify(body),
+    }).catch(() => {
+      throw Error(
+        "Unable to connect to the application server. Check your connection and retry.",
+      );
     });
+    const mime = res.headers.get("content-type")?.split(";")[0];
+    if (
+      mime === "text/html" ||
+      (res.ok && !download && mime !== "application/json")
+    )
+      throw Error("Application service unavailable. Please retry shortly.");
     if (!res.ok) {
       if (res.status === 401 && token) clear();
       const e = await res.json().catch(() => ({}));
@@ -588,6 +599,8 @@ function Folio() {
         </section>
         {cloud ? (
           <CloudLogin client={cloud} />
+        ) : process.env.NEXT_PUBLIC_FOLIO_LOCAL_AUTH !== "1" ? (
+          <p role="alert">Authentication is temporarily unavailable.</p>
         ) : (
           <form
             className="auth panel pad"

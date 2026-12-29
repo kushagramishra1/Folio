@@ -19,11 +19,12 @@ from pathlib import Path
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
-if not os.getenv("VERCEL"):
+on_vercel = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+if not on_vercel:
     load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
     load_dotenv(Path(__file__).with_name(".env"))
 local = (
-    not os.getenv("VERCEL")
+    not on_vercel
     and os.getenv(
         "APP_ENV", os.getenv("ENVIRONMENT", "production" if os.getenv("SUPABASE_URL") else "local")
     )

@@ -9,6 +9,29 @@ test("OTP signup, expiry, resend and isolated password recovery", async ({
 }) => {
   const address = "synthetic@example.com";
   const calls: string[] = [];
+  const unexpected: string[] = [];
+  const publicOrigin =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??
+    (await page.request.get("/"))
+      .headers()
+      ["content-security-policy"]?.match(
+        /https:\/\/[a-z0-9]+\.supabase\.co/,
+      )?.[0];
+  expect(Boolean(publicOrigin)).toBeTruthy();
+  page.on("request", (request) => {
+    const dest = new URL(request.url());
+    if (dest.origin === "http://127.0.0.1:3126") {
+      if (
+        dest.pathname.startsWith("/api/") &&
+        dest.pathname !== "/api/v1/auth/me"
+      )
+        unexpected.push("API route");
+    } else if (
+      dest.origin !== publicOrigin ||
+      !dest.pathname.startsWith("/auth/v1/")
+    )
+      unexpected.push("external request");
+  });
   const user = {
     id: crypto.randomUUID(),
     email: address,
@@ -109,6 +132,7 @@ test("OTP signup, expiry, resend and isolated password recovery", async ({
   await btn("Verify OTP").click();
   await expect.poll(() => dashboard).toBeTruthy();
   expect(calls).toContain("verify-email");
+  expect(unexpected).toEqual([]);
   dashboard = false;
   await page.reload();
   await expect.poll(() => dashboard).toBeTruthy();
@@ -140,6 +164,7 @@ test("OTP signup, expiry, resend and isolated password recovery", async ({
   await label("Password").fill(next);
   await btn("Sign in").click();
   await expect.poll(() => dashboard).toBeTruthy();
+  expect(unexpected).toEqual([]);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

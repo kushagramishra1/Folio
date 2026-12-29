@@ -20,6 +20,7 @@ def test_cron(api, monkeypatch):
     with TestClient(app) as root:
         path = "/api/internal/process-jobs"
         assert root.post(path).status_code == 401
+        assert root.post(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
         assert root.get("/api/health").status_code == 200
         assert (
             ok(root.post(path, headers={"Authorization": "Bearer " + "x" * 40}))["processed"] == 1
@@ -186,3 +187,21 @@ def test_public_only_preview(monkeypatch):
         assert root.get("/api/health/ready").status_code == 503
         assert root.get("/api/v1/auth/me").status_code == 503
         assert root.post("/api/internal/process-jobs").status_code == 503
+
+def test_vercel_never_uses_local_models(monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("AI_APPROVED_ORGS", "demo")
+    monkeypatch.setenv("OLLAMA_MODEL", "synthetic")
+    assert providers.config("demo", "ollama")[0] is None
+    monkeypatch.delenv("VERCEL")
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    assert providers.config("demo", "ollama")[0] is None
+
+
+def test_ready_fails_closed(monkeypatch):
+    monkeypatch.setattr(d, "engine", None)
+    with TestClient(app) as root:
+        assert root.get("/api/health").json() == {"status": "up"}
+        assert root.get("/api/health/ready").status_code == 503
+        assert root.get("/api/v1/integrations/status").status_code == 401

@@ -25,3 +25,19 @@ test("recover from interrupted dashboard requests and sign out during outage", a
   await expect(p.getByRole("heading", { name: "Sign in" })).toBeVisible();
   expect(await p.evaluate(() => sessionStorage.getItem("token"))).toBeNull();
 });
+
+test("API HTML fallback and expired sessions fail closed", async ({ page }) => {
+  await workspace(page);
+  await page.route("**/api/v1/auth/me", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<html>unexpected</html>" }),
+  );
+  await page.reload();
+  await expect(page.getByText(/Application service unavailable/)).toBeVisible();
+  await page.unroute("**/api/v1/auth/me");
+  await page.route("**/api/v1/auth/me", (r) =>
+    r.fulfill({ status: 401, json: { detail: "Expired" } }),
+  );
+  await click(page, "Retry");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("token"))).toBeNull();
+});

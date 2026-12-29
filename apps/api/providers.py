@@ -40,7 +40,7 @@ class Input(BaseModel):
 def config(org, provider=None):
     provider = provider or os.getenv("AI_PRIMARY_PROVIDER", "groq").lower()
     if provider == "ollama" and (
-        os.getenv("VERCEL")
+        (os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
         or os.getenv("APP_ENV", "production" if os.getenv("SUPABASE_URL") else "local") != "local"
     ):
         return None, "Local inference disabled"
@@ -48,7 +48,7 @@ def config(org, provider=None):
         provider != "ollama"
         and os.getenv("FREE_TIER_ONLY", "true").lower() == "true"
         and (
-            os.getenv("VERCEL")
+            (os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
             or os.getenv("APP_ENV", "production" if os.getenv("SUPABASE_URL") else "local")
             != "local"
         )
