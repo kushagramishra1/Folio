@@ -1,3 +1,4 @@
+import { friendly } from "./friendly";
 import { useState } from "react";
 import { Upload, X } from "lucide-react";
 import type { components } from "./schema";
@@ -13,7 +14,7 @@ type Item = { file: File; error?: string };
 type Props = {
   textOnly: boolean;
   org: string;
-  roles: { id: string; version: string; label: string }[];
+  roles: { id: string; client: string; version: string; label: string }[];
   initial: string;
   upload: (form: FormData) => Promise<Outcome[]>;
   refresh: () => Promise<unknown>;
@@ -30,6 +31,13 @@ export function Bulk({
   finish,
   lock,
 }: Props) {
+  const [query, search] = useState(""),
+    [client, filter] = useState("");
+  const visible = roles.filter(
+    (r) =>
+      (!client || r.client === client) &&
+      r.label.toLowerCase().includes(query.toLowerCase()),
+  );
   const [selected, select] = useState(initial ? [initial] : []);
   const [items, setItems] = useState<Item[]>([]);
   const [name, setName] = useState(""),
@@ -114,7 +122,7 @@ export function Bulk({
             throw Error("Incomplete response. Retry these files.");
           out.forEach((r, i) =>
             r.error
-              ? failed.push({ ...group[i], error: r.error })
+              ? failed.push({ ...group[i], error: friendly(r.error) })
               : saved.push(r),
           );
         } catch (e) {
@@ -122,7 +130,7 @@ export function Bulk({
             ...group.map((row) => ({
               ...row,
               error: navigator.onLine
-                ? (e as Error).message
+                ? friendly(e)
                 : "Offline. Reconnect and retry.",
             })),
             ...pending.slice(n),
@@ -161,28 +169,47 @@ export function Bulk({
     >
       <fieldset disabled={running} className="bulkFields">
         <div className="row wrap">
-          <h3>Target roles · {selected.length} selected</h3>
-          {roles.length > 1 && roles.length <= 20 && (
+          <h3>1. Select jobs · {selected.length} selected</h3>
+          {visible.length > 0 && visible.length <= 20 && (
             <button
               disabled={!!accepted.length}
               className="plain end"
               type="button"
               onClick={() =>
                 select(
-                  selected.length === roles.length
-                    ? []
-                    : roles.map((x) => x.id),
+                  visible.every((r) => selected.includes(r.id))
+                    ? selected.filter((id) => !visible.some((r) => r.id === id))
+                    : [...new Set([...selected, ...visible.map((x) => x.id)])],
                 )
               }
             >
-              {selected.length === roles.length
+              {visible.every((r) => selected.includes(r.id))
                 ? "Clear roles"
                 : "Select all roles"}
             </button>
           )}
         </div>
+        <div className="filters">
+          <input
+            aria-label="Search jobs"
+            placeholder="Search jobs"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <select
+            aria-label="Filter by client"
+            value={client}
+            onChange={(e) => filter(e.target.value)}
+          >
+            <option value="">All clients</option>
+            {[...new Set(roles.map((r) => r.client))].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </div>
         <div className="roleChoices">
-          {roles.map((r) => (
+          {!visible.length && <p>No jobs match these filters.</p>}
+          {visible.map((r) => (
             <label key={r.id} className="row">
               <input
                 type="checkbox"
@@ -200,10 +227,11 @@ export function Bulk({
             </label>
           ))}
         </div>
+        <h3>2. Upload resumes</h3>
         {textOnly && (
           <p>
-            Files are read on this device. Only text is uploaded. Check
-            extracted text for OCR errors.
+            Files are read on this device. Only text is uploaded. Check the text
+            for reading errors.
           </p>
         )}
         <label
@@ -215,7 +243,7 @@ export function Bulk({
           }}
         >
           <span className="row">
-            <Upload size={18} /> Drop resumes or choose files
+            <Upload size={18} /> Drop resumes here or browse files
           </span>
           <input
             aria-label="Resume files"
@@ -253,7 +281,19 @@ export function Bulk({
               {items.map(({ file, error }, i) => (
                 <div className="row" key={i}>
                   <div>
-                    {file.name}
+                    {file.name}{" "}
+                    <small>
+                      {Math.ceil(file.size / 1024)} KB{" "}
+                      {items
+                        .slice(0, i)
+                        .some(
+                          (t) =>
+                            t.file.name === file.name &&
+                            t.file.size === file.size,
+                        )
+                        ? "· Possible duplicate"
+                        : ""}
+                    </small>
                     {error && <small className="badFile">{error}</small>}
                   </div>
                   <button
@@ -292,6 +332,17 @@ export function Bulk({
             {error}
           </p>
         )}
+        <h3>3. Review and screen</h3>
+        <p>
+          {roles
+            .filter((r) => selected.includes(r.id))
+            .map((r) => r.label)
+            .join(", ")}
+        </p>
+        <small>
+          AI may suggest skills for review. Only upload resumes you have
+          permission to process.
+        </small>
         <div className="atsbox">
           <b>
             {total} resumes × {selected.length} roles

@@ -25,7 +25,7 @@ test("review once across two vacancies", async ({ page: p }) => {
   await btn("Save client").click();
   await expect(p.getByRole("dialog")).toHaveCount(0);
   await expect(
-    p.getByText("Create the first open role for Lumina Labs"),
+    p.getByText("Create the first job for Lumina Labs"),
   ).toBeVisible();
   for (const [title, required, preferred] of [
     [
@@ -36,15 +36,20 @@ test("review once across two vacancies", async ({ page: p }) => {
     ["Backend Developer", "Node.js, SQL, REST APIs, Git", "AWS, Docker"],
   ]) {
     await btn("Home").click();
-    await btn("Create role").click();
-    await field("Role title").fill(title);
+    await btn("Create job").click();
+    await field("Job title").fill(title);
+    await btn("Continue to requirements").click();
     await field("Required skills").fill(required);
     await field("Preferred skills").fill(preferred);
+    await btn("Review job").click();
     await field("I approve these criteria").check();
-    await btn("Save role").click();
+    await p
+      .getByRole("dialog")
+      .getByRole("button", { name: "Create job", exact: true })
+      .click();
     await expect(p.getByRole("heading", { name: title })).toBeVisible();
   }
-  await btn("Add resumes").click();
+  await btn("Upload resumes").click();
   await p.getByLabel(/Lumina Labs · Frontend/).check();
   await snap("upload");
   await p.locator("input[type=file]").setInputFiles({
@@ -66,7 +71,7 @@ test("review once across two vacancies", async ({ page: p }) => {
       .toBeLessThanOrEqual(width);
     await snap("home-" + width);
   }
-  await btn("Open role").click();
+  await btn("View job").click();
   await expect(p.getByText("60%", { exact: true })).toBeVisible();
   for (const width of [390, 768, 1366, 1440]) {
     await p.setViewportSize({ width, height: 900 });
@@ -81,7 +86,7 @@ test("review once across two vacancies", async ({ page: p }) => {
   await p.locator("select[name=reason]").selectOption("Reviewed role evidence");
   await snap("decision");
   await btn("Confirm decision").click();
-  await btn("Shortlist").click();
+  await btn("Shortlists").click();
   await expect(p.getByText("60%")).toBeVisible();
   await snap("shortlist");
   await btn("Export").click();
@@ -90,15 +95,15 @@ test("review once across two vacancies", async ({ page: p }) => {
   const csv = readFileSync(await (await wait).path(), "utf8");
   expect(csv).toContain("Shortlisted");
   expect(csv).not.toContain("Sam Verma");
-  await btn("ATS checker").click();
+  await btn("Check ATS score").click();
   await btn("Try sample").click();
   await btn("Recheck").click();
   await expect(p.getByText("80/100").first()).toBeVisible();
   await snap("ats");
-  await btn("More").click();
+  await btn("Account").click();
   await btn("Logout").click();
   await signin();
   await btn("Sign in").click();
-  await btn("Shortlist").click();
+  await btn("Shortlists").click();
   await expect(p.getByText("60%")).toBeVisible();
 });

@@ -15,7 +15,7 @@ test("100 resumes x four roles, replay, pagination, compare, exports, filters an
 }) => {
   const { overview } = await workspace(p, 4);
   const files = Array.from({ length: 100 }, (_, i) => file(i));
-  await click(p, "Bulk screening");
+  await click(p, "Upload resumes");
   await click(p, "Select all roles");
   await click(p, "Clear roles");
   await click(p, "Select all roles");
@@ -44,7 +44,7 @@ test("100 resumes x four roles, replay, pagination, compare, exports, filters an
   await p.locator("tbody button").first().click();
   await expect(dialog(p)).toContainText("Applied example");
   await click(p, "Close");
-  await click(p, "Screening");
+  await click(p, "Candidates");
   await click(p, "Dismiss progress");
   await click(p, "Next");
   await click(p, "Previous");
@@ -88,7 +88,7 @@ test("100 resumes x four roles, replay, pagination, compare, exports, filters an
     await closed(p);
   }
   await click(p, "Clear");
-  await click(p, "Bulk screening");
+  await click(p, "Upload resumes");
   await click(p, "Select all roles");
   await picker.setInputFiles(files);
   await click(p, "Start screening");
@@ -97,16 +97,16 @@ test("100 resumes x four roles, replay, pagination, compare, exports, filters an
   });
   data = await overview();
   expect(data.applications.length).toBe(400);
-  await click(p, "Edit role");
+  await click(p, "Edit criteria");
   await click(p, "Close");
   await click(p, "Edit criteria");
   await p.getByLabel("Required skills").fill("React, SQL, Node.js");
   await p.getByLabel("I approve these criteria").check();
-  await click(p, "Save new version");
+  await click(p, "Save changes");
   await closed(p);
-  await expect(p.getByText(/Stale · rescreen/).first()).toBeVisible();
+  await expect(p.getByText(/Requirements changed · screen again/).first()).toBeVisible();
   await p.getByLabel("Select all", { exact: true }).check();
-  await click(p, "Rescreen v2");
+  await click(p, "Screen again");
   await expect
     .poll(async () => (await overview()).results.length, {
       timeout: 60000,
@@ -118,7 +118,7 @@ test("mixed upload, removal, replacement and pasted resume", async ({
   page: p,
 }) => {
   const { overview } = await workspace(p);
-  await click(p, "Bulk screening");
+  await click(p, "Upload resumes");
   const picker = p.getByLabel("Resume files");
   await picker.setInputFiles([
     file(1),
@@ -137,7 +137,7 @@ test("mixed upload, removal, replacement and pasted resume", async ({
   await click(p, "Submit remaining files");
   await closed(p);
   await expect(p.getByRole("status")).toContainText("2 completed");
-  await click(p, "Add resumes");
+  await click(p, "Upload resumes");
   await p.getByText("Paste resume text").click();
   await p
     .getByLabel("Paste resume", { exact: true })

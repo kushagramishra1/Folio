@@ -30,3 +30,4 @@ credentials*
 *.csv
 playwright-report/
 apps/web/public/readers/
+apps/web/ux-review/

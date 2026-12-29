@@ -15,8 +15,8 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
   browser,
 }) => {
   const { overview, headers } = await workspace(p);
-  await click(p, "Open role");
-  await click(p, "Add resumes");
+  await click(p, "View job");
+  await click(p, "Upload resumes");
   await p.getByLabel("Resume files").setInputFiles(file(7));
   await click(p, "Start screening");
   await closed(p);
@@ -24,17 +24,17 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
   await click(p, "Dismiss progress");
   await click(p, "80/100");
   await expect(dialog(p)).toContainText("Quick text check");
-  await click(p, "Original");
+  await click(p, "Resume");
   expect(await download(p, "Download original")).toContain(
     "applicant7@example.com",
   );
-  await click(p, "Background");
+  await click(p, "Experience");
   await expect(dialog(p)).toContainText("29 dated employment months");
   await dialog(p).locator("summary").first().click();
-  await click(p, "Evidence");
-  await click(p, "Versions");
+  await click(p, "Overview");
+  await click(p, "Past results");
   await dialog(p).locator("summary").first().click();
-  await click(p, "Questions");
+  await click(p, "Interview questions");
   await dialog(p).locator("textarea").first().fill("What did you build?");
   await click(p, "Approve question");
   await expect(dialog(p)).toContainText("What did you build?");
@@ -59,7 +59,7 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
   await click(p, "Applicant 7");
   await expect(dialog(p)).toContainText("Cancel interview");
   await click(p, "Close");
-  await click(p, "Screening");
+  await click(p, "Candidates");
   await click(p, "Decision");
   await click(p, "Cancel");
   expect((await overview()).applications[0].status).toBe("New");
@@ -80,12 +80,14 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
     expect((await overview()).applications[0].status).toBe(stage);
   }
   await p.locator("tbody .compact").first().click();
-  await click(p, "History");
+  await dialog(p)
+    .getByRole("button", { name: "Activity", exact: true })
+    .click();
   await p.getByText("Decision snapshot").first().click();
   await click(p, "Close");
   for (const tab of ["New", "On hold", "All candidates", "Shortlisted"])
     await p.locator(".tabs button").filter({ hasText: tab }).first().click();
-  await click(p, "Shortlist");
+  await click(p, "Shortlists");
   await p.getByLabel("Select all", { exact: true }).check();
   await click(p, "Share shortlist");
   await click(p, "Create private link");
@@ -124,16 +126,19 @@ test("profile actions, interview, corrections, stages, history, sharing and revo
   await p
     .getByLabel("Client", { exact: true })
     .selectOption({ label: "Test agency" });
-  await click(p, "Export role");
+  await click(p, "Export screening report");
   await p.getByLabel("Anonymize names").uncheck();
   expect(await download(p, "Download")).toContain("Applicant 7");
   await closed(p);
-  await more(p, "Analytics");
-  await click(p, "Export role");
+  await more(p, "Reports");
+  await click(p, "Export screening report");
   await click(p, "Close");
   await click(p, "Activity");
   await p.getByLabel("Search", { exact: true }).fill("Decision");
-  await expect(p.locator(".entry").first()).toContainText("Decision");
+  await expect(p.locator(".entry").first()).toContainText("Applicant 7");
+  await expect(p.locator(".timeline")).not.toContainText(
+    /checked ai provider|[a-f0-9]{8}-[a-f0-9]{4}|· v[0-9]/i,
+  );
 });
 test("clients, role editing, CSV, assignment, team invitation, workspace and help", async ({
   page: p,
@@ -163,16 +168,16 @@ test("clients, role editing, CSV, assignment, team invitation, workspace and hel
   await dialog(p).getByText("Analyze a job description").click();
   await dialog(p).locator("[name=Description]").fill("React is required");
   await click(p, "Analyze description");
-  await expect(dialog(p)).toContainText("Local skill scan");
+  await expect(dialog(p)).toContainText("suggestions to review");
   await click(p, "Add preferred");
   await expect(dialog(p).locator("[name=preferred]")).toHaveValue(/React/);
   await click(p, "Add required");
   await expect(dialog(p).locator("[name=required]")).toHaveValue(/React/);
   await expect(dialog(p).locator("[name=preferred]")).not.toHaveValue(/React/);
   await click(p, "Close");
-  await more(p, "Job roles");
-  await click(p, "Open role");
-  await more(p, "Integrations");
+  await more(p, "Jobs");
+  await click(p, "View job");
+  await more(p, "Import resumes");
   await p.getByText("Import CSV").click();
   await p.locator("[name=csv]").setInputFiles({
     name: "import.csv",
@@ -199,7 +204,7 @@ test("clients, role editing, CSV, assignment, team invitation, workspace and hel
   const colleague = await browser.newPage({ baseURL: "http://127.0.0.1:3126" });
   try {
     const { me } = await workspace(colleague);
-    await p.getByLabel("Invite by account ID").fill(me.id);
+    await p.getByLabel("Invite by account code").fill(me.id);
     p.once("dialog", (d) => d.accept());
     await click(p, "Create admin invitation");
     const code = (await p.getByText(/Private code valid/).innerText()).split(
@@ -214,24 +219,30 @@ test("clients, role editing, CSV, assignment, team invitation, workspace and hel
     await colleague
       .getByLabel("Workspace", { exact: true })
       .selectOption({ index: 1 });
-    await expect(colleague.getByText(/1 unique files/)).toBeVisible();
+    await expect(
+      colleague.locator(".tiles .tile").nth(1).getByText("1", { exact: true }),
+    ).toBeVisible();
   } finally {
     await colleague.close();
   }
   await more(p, "Settings");
   await p.getByLabel("Workspace name").fill("Other desk");
   await click(p, "Create workspace");
-  await expect(p.getByText(/0 unique files/)).toBeVisible();
+  await expect(
+    p.locator(".tiles .tile").nth(1).getByText("0", { exact: true }),
+  ).toBeVisible();
   await click(p, "Explore fictional data");
   await click(p, "Reset demo");
   await click(p, "Confirm reset");
-  await expect(p.getByText(/30 unique files/)).toBeVisible({ timeout: 50000 });
+  await expect(
+    p.locator(".tiles .tile").nth(1).getByText("30", { exact: true }),
+  ).toBeVisible({ timeout: 50000 });
 });
 test("ATS file upload and edits, corrupt parser retry and cancellation", async ({
   page: p,
 }) => {
   const { overview } = await workspace(p);
-  await click(p, "ATS checker");
+  await click(p, "Check ATS score");
   await p.getByLabel("Check file").setInputFiles(file(1));
   await expect(p.getByText("80/100").first()).toBeVisible();
   await click(p, "Try sample");
@@ -242,7 +253,7 @@ test("ATS file upload and edits, corrupt parser retry and cancellation", async (
   expect(await download(p, "Quick check PDF")).toContain("%PDF");
   expect((await overview()).applications.length).toBe(0);
   await click(p, "Home");
-  await click(p, "Bulk screening");
+  await click(p, "Upload resumes");
   await p.getByLabel("Resume files").setInputFiles([
     {
       name: "corrupt.pdf",

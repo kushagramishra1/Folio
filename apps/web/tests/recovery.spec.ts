@@ -8,8 +8,8 @@ test("recover from interrupted dashboard requests and sign out during outage", a
   await p.route(dashboard, (r) => r.abort("failed"), { times: 1 });
   await p.reload();
   await click(p, "Retry");
-  await expect(button(p, "Bulk screening")).toBeVisible();
-  await click(p, "Bulk screening");
+  await expect(button(p, "Upload resumes")).toBeVisible();
+  await click(p, "Upload resumes");
   await p.getByLabel("Resume files").setInputFiles(file(42));
   await p.route(dashboard, (r) => r.abort("failed"));
   await click(p, "Start screening");

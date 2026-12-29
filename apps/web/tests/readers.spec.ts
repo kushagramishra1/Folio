@@ -12,7 +12,7 @@ test("scanner-free workspace transmits only extracted text to ATS", async ({
     });
   });
   await workspace(page);
-  await click(page, "ATS checker");
+  await click(page, "Check ATS score");
   await expect(page.getByText(/Files are read on this device/)).toBeVisible();
   const source = await page.context().newPage();
   await source.setContent(

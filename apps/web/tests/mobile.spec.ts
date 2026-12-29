@@ -4,7 +4,7 @@ test("mobile drag and drop, partial progress, role picker and recovery", async (
 }) => {
   const { overview } = await workspace(p);
   await p.setViewportSize({ width: 390, height: 844 });
-  await click(p, "Bulk screening");
+  await click(p, "Upload resumes");
   await expect(dialog(p)).toBeVisible();
   await expect(
     p.getByText("Up to 0 applications.", { exact: false }),
@@ -40,7 +40,7 @@ test("mobile drag and drop, partial progress, role picker and recovery", async (
   });
   await p.getByLabel("Select role").selectOption({ index: 1 });
   await expect(p.getByText("No candidates in this view")).toBeVisible();
-  await click(p, "Add resumes");
+  await click(p, "Upload resumes");
   await p.getByLabel("Resume files").setInputFiles(file(31));
   await click(p, "Start screening");
   await closed(p);
@@ -64,7 +64,7 @@ test("mobile drag and drop, partial progress, role picker and recovery", async (
     await p.evaluate(() => {
       window.dispatchEvent(new Event("offline"));
     });
-    await click(p, "Add resumes");
+    await click(p, "Upload resumes");
     await p.getByLabel("Resume files").setInputFiles(file(32));
     await click(p, "Start screening");
     await expect(dialog(p).getByRole("alert")).toBeVisible();

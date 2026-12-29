@@ -20,7 +20,13 @@ const file = (i: number) => ({
   ),
 });
 const more = async (p: Page, name: string) => {
-  await click(p, "More");
+  if (name === "Talent pool") {
+    await click(p, "Candidates");
+    await click(p, "All job matches");
+    return;
+  }
+  if (["Team", "Import resumes", "Help"].includes(name))
+    await click(p, "Account");
   await click(p, name);
   await closed(p);
 };
@@ -66,7 +72,7 @@ async function workspace(p: Page, n = 2) {
   await p.goto("/");
   await p.evaluate((t) => sessionStorage.setItem("token", t), token);
   await p.reload();
-  await expect(button(p, "Bulk screening")).toBeVisible();
+  await expect(button(p, "Upload resumes")).toBeVisible();
   return {
     headers,
     me,

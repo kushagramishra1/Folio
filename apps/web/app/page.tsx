@@ -1,22 +1,28 @@
 "use client";
+import {
+  interviewText,
+  Activity,
+  present,
+  meetings,
+  Interviews,
+} from "./activity";
+import { JobForm, details, values } from "./job-form";
+import { Shell } from "./shell";
+import { friendly, stageLabel, day } from "./friendly";
 import { cloud, CloudLogin, directUpload } from "./cloud";
 import { Bulk, type Receipt } from "./bulk";
 import { Csv, Team, Background, type Extract } from "./workflows";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
 import {
-  Layers,
+  CalendarDays,
   Users,
   Bookmark,
-  ScanText,
-  History,
   Upload,
   Plus,
   BriefcaseBusiness,
-  UserPlus,
   ArrowRight,
   ChevronRight,
   ChevronDown,
-  Pencil,
   MapPin,
   SlidersHorizontal,
   Download,
@@ -34,13 +40,16 @@ import { z } from "zod";
 type Credentials = components["schemas"]["Credentials"];
 type Entity = { id: string; created: string };
 type Org = Entity & { name: string };
-type Client = Org & { details: Record<string, string>; archived: boolean };
-type Role = Entity &
+export type Client = Org & {
+  details: Record<string, string>;
+  archived: boolean;
+};
+export type Role = Entity &
   components["schemas"]["Role"] & {
     version: number;
     details: Record<string, string>;
   };
-type Version = Entity & { role: string; number: number; criteria: Role };
+export type Version = Entity & { role: string; number: number; criteria: Role };
 type Rubric = {
   version: string;
   total: number | null;
@@ -54,7 +63,7 @@ type Rubric = {
   }[];
 };
 type ATS = { quick: Rubric; document: Rubric; flags: string[] };
-type Doc = Org & {
+export type Doc = Org & {
   filename: string;
   source: string;
   extraction?: Extract & {
@@ -62,6 +71,7 @@ type Doc = Org & {
     inference?: { state: string; summary?: string };
     text: string;
     ats: ATS;
+    phones?: string[];
     emails: string[];
   };
 };
@@ -81,7 +91,7 @@ type Score = {
   >;
 };
 type Result = Entity & { application: string; version: string; report: Score };
-type EventRow = Entity & {
+export type EventRow = Entity & {
   actor: string;
   action: string;
   subject: string;
@@ -91,7 +101,7 @@ type EventRow = Entity & {
     previous?: string;
     status?: string;
     role?: string;
-    version?: number;
+    version?: number | string;
     snapshot?: Score;
   };
 };
@@ -101,9 +111,9 @@ type Application = Entity & {
   doc: string;
   revision: number;
 };
-type Data = {
+export type Data = {
   shares: { id: string; expires: string }[];
-  provider: string;
+
   demo_enabled: boolean;
   text_only: boolean;
   clients: Client[];
@@ -116,6 +126,7 @@ type Data = {
     stage: string;
     doc: string;
     error: string;
+    targets?: [string, string][];
     attempt: number;
   })[];
   events: EventRow[];
@@ -133,41 +144,7 @@ const stages = [
   "Offer",
   "Closed",
 ];
-const menu = [
-  "Clients",
-  "Job roles",
-  "Talent pool",
-  "Interviews",
-  "Reports",
-  "Analytics",
-  "Team",
-  "Integrations",
-  "Settings",
-  "Demo guide",
-  "Help",
-];
-const tabs = ["Home", "Screening", "Shortlist", "ATS checker", "Activity"];
-const icons = [Layers, Users, Bookmark, ScanText, History];
-const fields = [
-  "Location",
-  "Work mode",
-  "Department",
-  "Industry",
-  "Responsibilities",
-  "Education",
-  "Certifications",
-  "Experience",
-  "Domain",
-  "Employment type",
-  "Salary range",
-  "Currency",
-  "Notice",
-  "Openings",
-  "Deadline",
-  "Recruiter",
-  "Hiring manager",
-  "Description",
-];
+const menu = ["Team", "Integrations", "Help"];
 const clientFields = [
   "Company",
   "Industry",
@@ -185,7 +162,7 @@ const brand = (
       <path fill="#087659" d="M2 9Q2 2 9 2H33L25 12H13V26L2 35Z" />
       <path fill="#3bb990" d="M15 15H28L15 28Z" />
     </svg>
-    Folio
+    Folio AI
   </div>
 );
 function Modal({
@@ -230,7 +207,7 @@ function AtsView({ ats }: { ats?: ATS }) {
     <>
       {[ats.quick, ats.document].map((r) => (
         <section className="atsbox" key={r.version}>
-          <b>{r.version}</b>
+          <b>{r.version.replace(/ v[0-9.]+$/i, "")}</b>
           <h1>{r.total == null ? "Needs review" : r.total + "/100"}</h1>
           {r.maximum && <small>Assessed maximum {r.maximum}</small>}
           {r.checks.map((c) => (
@@ -247,7 +224,9 @@ function AtsView({ ats }: { ats?: ATS }) {
         </section>
       ))}
       {ats.flags.join(" · ")}
-      <p>Folio estimate. Vendor parsers may differ.</p>
+      <p>
+        Folio estimate. Other hiring systems may read your resume differently.
+      </p>
     </>
   ) : null;
 }
@@ -266,7 +245,9 @@ function Evidence({ report: r }: { report: Score }) {
         </p>
         Skill coverage only. Verify experience and proficiency separately.
       </div>
-      {r.summary && <p>{r.summary}</p>}
+      {r.summary && !r.summary.startsWith("Documented skills include") && (
+        <p>{r.summary}</p>
+      )}
       {r.warnings.map((w) => (
         <p key={w}>{w}</p>
       ))}
@@ -318,6 +299,13 @@ export default function Page() {
 function Folio() {
   const [token, setToken] = useState(""),
     [org, setOrg] = useState(""),
+    [reviewMode, mode] = useState("Note"),
+    [meetingDate, setMeetingDate] = useState<Date>(),
+    [target, setTarget] = useState(""),
+    [minScore, setMinScore] = useState(""),
+    [minExp, setMinExp] = useState(""),
+    [since, setSince] = useState(""),
+    [reportJob, setReportJob] = useState(""),
     [page, setPage] = useState("Home"),
     [rid, setRid] = useState(""),
     [modal, setModal] = useState(""),
@@ -340,7 +328,23 @@ function Folio() {
     [clientId, setClientId] = useState(""),
     [edit, setEdit] = useState(""),
     [extra, setExtra] = useState(false);
+  // Relative times and scheduled interviews stay current on an open dashboard.
+  const [, refreshClock] = useState(0);
+  useEffect(() => {
+    if (
+      !token ||
+      (!modal && !["Interviews", "Home", "Activity"].includes(page))
+    )
+      return;
+    const id = window.setInterval(() => refreshClock((x) => x + 1), 60000);
+    return () => window.clearInterval(id);
+  }, [page, modal, token]);
   function readUrl() {
+    setExtra(false);
+    setSince("");
+    setReportJob("");
+    setMinScore("");
+    setMinExp("");
     setTestFilter("All evidence");
     setNotice("");
     setOffset(0);
@@ -402,6 +406,7 @@ function Folio() {
   function open(m: string, id = "") {
     setError("");
     setModal(m);
+
     setEdit(id);
   }
   async function request<T = unknown>(
@@ -436,17 +441,14 @@ function Folio() {
     if (!res.ok) {
       if (res.status === 401 && token) clear();
       const e = await res.json().catch(() => ({}));
-      throw Error(
-        typeof e.detail === "string"
-          ? e.detail
-          : e.detail?.[0]?.msg || "Request failed. Retry.",
-      );
+      throw Error(friendly(e.detail, res.status));
     }
     if (download) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
       a.download = download;
       a.click();
+      setNotice("Download started");
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       return undefined as T;
     }
@@ -489,10 +491,6 @@ function Folio() {
         ? 1600
         : false,
   });
-  const [passages, setPassages] = useState<
-    { kind: string; quote: string; term: string }[]
-  >([]);
-  useEffect(() => setPassages([]), [modal, org]);
   const d = data.data;
   function switchTo(id: string) {
     localStorage.org = id;
@@ -512,7 +510,7 @@ function Folio() {
         await queryClient.invalidateQueries({ queryKey: ["data", org] });
       if (close) setModal((current) => (current === modal ? "" : current));
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendly(e));
     } finally {
       setBusy(false);
     }
@@ -536,8 +534,6 @@ function Folio() {
   );
   const [link, setLink] = useState("");
   const [exportIds, setExportIds] = useState<string[]>([]);
-  const [analysisLabel, setAnalysisLabel] = useState("");
-  useEffect(() => setAnalysisLabel(""), [modal, org]);
   const [testFilter, setTestFilter] = useState("All evidence");
   const [shared, setShared] = useState<
     {
@@ -551,7 +547,7 @@ function Folio() {
   if (!ready) return <main className="busy">Opening Folio…</main>;
   if (token && location.hash.startsWith("#presentation="))
     return (
-      <main>
+      <main className="welcomeAuth">
         <section className="hero">
           {brand}
           <h1>Client shortlist</h1>
@@ -583,7 +579,7 @@ function Folio() {
                 {row.coverage == null ? "Needs review" : row.coverage + "%"}
               </p>
               <p>Documented · {row.documented.join(", ")}</p>
-              <p>Missing · {row.missing.join(", ")}</p>
+              <p>To verify · {row.missing.join(", ")}</p>
             </article>
           ))
         )}
@@ -591,7 +587,7 @@ function Folio() {
     );
   if (!token)
     return (
-      <main>
+      <main className="welcomeAuth">
         <section className="hero">
           {brand}
           <h1>Recruitment workspace</h1>
@@ -672,14 +668,16 @@ function Folio() {
         {warning}
         {me.error || data.error ? (
           <>
-            <p>{(me.error || data.error)?.message}</p>
+            <p>{friendly(me.error || data.error)}</p>
             <button onClick={() => location.reload()}>Retry</button>
             <button onClick={() => clear()}>Sign out</button>
           </>
         ) : orgs?.length === 0 ? (
           workspace
         ) : (
-          "Loading workspace…"
+          <div role="status" className="skeleton">
+            Loading workspace…
+          </div>
         )}
       </main>
     );
@@ -699,9 +697,36 @@ function Folio() {
     versions.find((v) => v.role === r.id && v.number === r.version)!;
   const latest = new Map(results.map((r) => [r.application, r]));
   const result = (a: Application) => latest.get(a.id);
-  const doc = (a: Application) => byId(documents, a.doc);
-  const name = (x: Doc) => (blind ? "ID " + x.id.slice(0, 7) : x.name);
+  const documentsById = new Map(documents.map((x) => [x.id, x]));
+  const doc = (a: Application) => documentsById.get(a.doc)!;
+  const docLabels = new Map(
+    documents.map((x, i) => [x.id, "Candidate " + (i + 1)]),
+  );
+  const name = (x: Doc) =>
+    blind || !x.name || /[a-f0-9]{8}-[a-f0-9]{4}-/i.test(x.name)
+      ? docLabels.get(x.id) || "Candidate"
+      : x.name;
+  const updates = present(d, name),
+    interviews = meetings(updates),
+    upcoming = interviews.filter((x) =>
+      ["Upcoming", "Today"].includes(x.status),
+    );
+  const months = (x: Doc) => x.extraction?.background?.employment_months || 0;
+  const best = new Map<string, Application>();
+  for (const a of apps) {
+    const old = best.get(a.doc);
+    const score = result(a)?.report.overall.pct;
+    if (
+      score != null &&
+      (!old || score > (result(old)?.report.overall.pct ?? -1))
+    )
+      best.set(a.doc, a);
+  }
+
   const current = byId(apps, focus);
+  const admin = d.members.some(
+    (m) => m.actor === me.data?.id && m.access === "admin",
+  );
   const edited = byId(roles, edit),
     client = byId(clients, edit);
   const list = apps.filter(
@@ -715,6 +740,24 @@ function Folio() {
       .replace(/[ ._-]/g, "")
       .includes(q.toLowerCase().replace(/[ ._-]/g, ""));
   const filtered = list
+    .filter(
+      (a) =>
+        (!minScore ||
+          (result(a)?.report.overall.pct ?? -1) >= Number(minScore)) &&
+        (!minExp || months(doc(a)) >= Number(minExp) * 12) &&
+        (!since ||
+          day(
+            new Date(
+              page === "Shortlist"
+                ? updates.find(
+                    (x) =>
+                      x.app?.id === a.id &&
+                      x.e.details.status === "Shortlisted",
+                  )?.e.created || a.created
+                : a.created,
+            ),
+          ) >= since),
+    )
     .filter((a) => {
       const x = doc(a),
         rep = result(a)?.report;
@@ -768,23 +811,26 @@ function Folio() {
   const create = () =>
     open(clients.some((c) => !c.archived) ? "Create role" : "Add client");
   const tools = (
-    <div className="row actions">
+    <div className="row wrap actions">
       {active.length > 0 && (
-        <>
-          <button className="green" onClick={upload}>
-            <Upload />
-            Add resumes
-          </button>
-          <button onClick={bulk}>
-            <Layers />
-            Bulk screening
-          </button>
-        </>
+        <button className="green" onClick={upload}>
+          <Upload />
+          Upload resumes
+        </button>
       )}
-      <button onClick={create}>
+      <button className={active.length ? "" : "green"} onClick={create}>
         <Plus />
-        {clients.some((c) => !c.archived) ? "Create role" : "Add client"}
+        {clients.some((c) => !c.archived) ? "Create job" : "Add client"}
       </button>
+      {apps.length > 0 && (
+        <button
+          onClick={() =>
+            go("Shortlist", apps.find((a) => a.status === "Shortlisted")?.role)
+          }
+        >
+          View shortlists
+        </button>
+      )}
     </div>
   );
   const selector = role && (
@@ -802,10 +848,13 @@ function Folio() {
   );
   const profile = (id: string, tab = "Evidence") => {
     setFocus(id);
+    mode("Note");
+    setMeetingDate(undefined);
     setSection(tab);
     open("Candidate profile");
   };
-  const decide = (id: string) => {
+  const decide = (id: string, status = "") => {
+    setTarget(status);
     setFocus(id);
     open("Confirm decision");
   };
@@ -848,35 +897,27 @@ function Folio() {
     if (targets[0] !== role.id) go("Screening", targets[0]);
     setNotice(
       accepted
-        ? accepted + " applications queued for screening"
+        ? accepted + " applications submitted for screening"
         : "These applications are already up to date.",
     );
     setSelected([]);
   }
   const jobs = d.jobs.filter((j) => j.stage !== "Completed");
-  const activity = (id?: string) => (
-    <>
-      {d.events
-        .filter(
-          (e) =>
-            (!id || e.subject === id) &&
-            (page !== "Activity" || search(e.action + " " + e.actor)),
-        )
-        .reverse()
-        .map((e) => (
-          <div className="entry" key={e.id}>
-            <b>{e.action}</b>{" "}
-            {e.details.previous &&
-              e.details.previous + " → " + e.details.status}
-            <small>
-              {when(e.created)} · {e.actor.slice(0, 8)} {e.details.role}{" "}
-              {e.details.version && " · v" + e.details.version}
-            </small>
-            {!blind && id && (
+  const activity = (id?: string, limit?: number) => (
+    <Activity
+      key={id || org}
+      items={id ? updates.filter((x) => x.app?.id === id) : updates}
+      limit={limit}
+      open={id ? undefined : (a) => profile(a, "History")}
+      detail={
+        id && !blind
+          ? (e) => (
               <>
-                <p>
-                  {e.details.reason} {e.details.notes}
-                </p>
+                {(e.details.reason || e.details.notes) && (
+                  <p>
+                    {interviewText(e)} {e.details.notes}
+                  </p>
+                )}
                 {e.details.snapshot && (
                   <details>
                     <summary>Decision snapshot</summary>
@@ -884,16 +925,22 @@ function Folio() {
                   </details>
                 )}
               </>
-            )}
-          </div>
-        ))}
-    </>
+            )
+          : undefined
+      }
+    />
   );
   const searchbox = (
     <div className="search">
       <Search size={16} />
       <input
-        placeholder="Search"
+        placeholder={
+          page === "Clients"
+            ? "Search clients"
+            : page === "Job roles"
+              ? "Search jobs"
+              : "Name or skill"
+        }
         aria-label="Search"
         value={q}
         onChange={(e) => {
@@ -904,51 +951,95 @@ function Folio() {
       />
     </div>
   );
+  const pendingReview = apps.filter(
+    (a) => ["New", "Needs review"].includes(a.status) && result(a),
+  );
+  const openJobs =
+    page === "Job roles"
+      ? roles.filter((r) =>
+          search(r.title + " " + byId(clients, r.client).name),
+        )
+      : active;
+  const hour = new Date().getHours();
+  const first = me.data?.display_name?.trim().split(" ")[0];
   const home = (
     <>
-      <section className="hero">
-        <span className="pill">
-          <Building2 size={15} />
-          Recruitment workspace
-        </span>
-        <h1>Hiring overview</h1>
-        {tools}
-      </section>
-      <div className="tiles">
-        {["Open roles", "Applications", "New", "Shortlisted"].map(
-          (label, i) => {
-            const Icon = [BriefcaseBusiness, Users, UserPlus, Bookmark][i];
-            return (
-              <div className="tile panel row" key={label}>
-                <div className="tileicon">
-                  <Icon />
-                </div>
-                <div>
-                  <small>{label}</small>
-                  <b className="big">
-                    {
-                      [
-                        active.length,
-                        apps.length,
-                        apps.filter((a) => a.status === "New").length,
-                        apps.filter((a) => a.status === "Shortlisted").length,
-                      ][i]
-                    }
-                  </b>
-                </div>
-              </div>
-            );
-          },
+      {page !== "Job roles" && (
+        <>
+          <div className="welcome">
+            <div>
+              <h2>
+                Good{" "}
+                {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}
+                {first ? ", " + first : ""}
+              </h2>
+              <p>Here’s what’s happening with your hiring today.</p>
+            </div>
+            {tools}
+          </div>
+          <div className="tiles">
+            {[
+              "Open jobs",
+              "Resumes received",
+              "Shortlisted candidates",
+              "Upcoming interviews",
+            ].map((label, i) => {
+              const Icon = [BriefcaseBusiness, Users, Bookmark, CalendarDays][
+                i
+              ];
+              return (
+                <button
+                  key={label}
+                  className="tile"
+                  onClick={() =>
+                    go(
+                      ["Job roles", "Talent pool", "Shortlist", "Interviews"][
+                        i
+                      ],
+                      i === 2
+                        ? apps.find((a) => a.status === "Shortlisted")?.role
+                        : "",
+                    )
+                  }
+                >
+                  <span className="tileicon">
+                    <Icon size={21} />
+                  </span>
+                  <span>
+                    <small>{label}</small>
+                    <b className="big">
+                      {
+                        [
+                          active.length,
+                          documents.length,
+                          new Set(
+                            apps
+                              .filter((a) => a.status === "Shortlisted")
+                              .map((a) => a.doc),
+                          ).size,
+                          upcoming.length,
+                        ][i]
+                      }
+                    </b>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <div className="row wrap">
+        <h2>{page === "Job roles" ? "Job openings" : "Active job openings"}</h2>
+        {page === "Job roles" ? (
+          <span className="end sub">{roles.length} jobs</span>
+        ) : (
+          <button className="link end" onClick={() => go("Job roles")}>
+            View all jobs <ArrowRight />
+          </button>
         )}
       </div>
-      <div className="row toolbar wrap">
-        <h2>{page === "Job roles" ? "Job roles" : "Open roles"}</h2>
-        <span className="end sub">
-          {documents.length} unique files · Applications counted per role
-        </span>
-      </div>
-      <div className="panel">
-        {(page === "Job roles" ? roles : active).map((r) => {
+      <section className="panel openings">
+        {openJobs.map((r) => {
           const aa = apps.filter((a) => a.role === r.id);
           return (
             <div className="jobrow" key={r.id}>
@@ -959,13 +1050,12 @@ function Folio() {
                     byId(clients, r.client).name,
                     r.details.Location,
                     r.details["Work mode"],
-                    r.state !== "Open" ? r.state : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
               </div>
-              {["Applications", "New", "Shortlisted"].map((l, i) => (
+              {["Applicants", "Shortlisted"].map((l, i) => (
                 <div key={l}>
                   <b>
                     {i ? aa.filter((a) => a.status === l).length : aa.length}
@@ -973,106 +1063,144 @@ function Folio() {
                   <small>{l}</small>
                 </div>
               ))}
+              <span className="pill">{r.state}</span>
               <button onClick={() => go("Screening", r.id)}>
-                Open role <ArrowRight />
+                View job <ArrowRight />
               </button>
             </div>
           );
         })}
-        {!active.length && (
+        {!openJobs.length && (
           <div className="empty">
-            <h3>
-              {clients.some((c) => !c.archived)
-                ? "Create the first open role for " +
-                  clients.find((c) => !c.archived)?.name
-                : "Start with a client and an open role"}
-            </h3>
-            <div className="row wrap">
-              {clients.some((c) => !c.archived) && (
-                <button onClick={() => open("Add client")}>Add client</button>
-              )}
-              <button onClick={() => go("Demo guide")}>
-                Explore fictional data
-              </button>
-            </div>
+            {q ? (
+              "No jobs match your search."
+            ) : (
+              <>
+                <h3>
+                  {clients.some((c) => !c.archived)
+                    ? "Create the first job for " +
+                      clients.find((c) => !c.archived)?.name
+                    : "Start with a client and an open job"}
+                </h3>
+                <p>
+                  Once you have a job, you can upload resumes and compare
+                  candidates.
+                </p>
+                {d.demo_enabled && (
+                  <button onClick={() => go("Demo guide")}>
+                    Explore fictional data
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
-      </div>
-      <div className="split">
-        <section className="panel pad">
-          <h2>Processing & review</h2>
-          <p>
-            {d.jobs.length - jobs.length} completed · {jobs.length} outstanding
-            · {d.events.filter((e) => e.action === "Duplicate upload").length}{" "}
-            repeat uploads
-          </p>
-          {jobs.map((j) => (
-            <div className="entry" key={j.id}>
-              {name(byId(documents, j.doc))} · {j.stage}{" "}
-              <small>
-                {j.error} · Attempt {j.attempt}
-              </small>
-              {j.stage !== "Needs review" && (
-                <button
-                  onClick={() =>
-                    act(() =>
-                      request(
-                        "/screening/jobs/" +
-                          j.id +
-                          "?action=" +
-                          (["Failed", "Cancelled"].includes(j.stage)
-                            ? "retry"
-                            : "cancel"),
-                        {},
-                      ),
-                    )
-                  }
-                >
-                  {["Failed", "Cancelled"].includes(j.stage)
-                    ? "Retry"
-                    : "Cancel"}
-                </button>
+      </section>
+      {page !== "Job roles" && (
+        <div className="split">
+          <section className="panel pad">
+            <h2>Needs your attention</h2>
+            {pendingReview.length > 0 && (
+              <button
+                className="task"
+                onClick={() => {
+                  go("Screening", pendingReview[0].role);
+                  setFilter(pendingReview[0].status);
+                  setExtra(true);
+                }}
+              >
+                Review candidates for {byId(roles, pendingReview[0].role).title}
+                <ChevronRight />
+              </button>
+            )}
+            {upcoming.length > 0 && (
+              <button className="task" onClick={() => go("Interviews")}>
+                View upcoming interviews
+                <ChevronRight />
+              </button>
+            )}
+            {interviews.some((i) => i.status === "Follow up") && (
+              <button className="task" onClick={() => go("Interviews")}>
+                Check past interviews and add feedback
+                <ChevronRight />
+              </button>
+            )}
+            {!pendingReview.length &&
+              !jobs.length &&
+              !upcoming.length &&
+              !interviews.some((i) => i.status === "Follow up") && (
+                <p className="sub">You’re all caught up.</p>
               )}
-            </div>
-          ))}
-        </section>
-        <section className="panel pad">
-          <h2>Recent activity</h2>
-          {d.events
-            .slice(-5)
-            .reverse()
-            .map((e) => (
-              <div className="entry" key={e.id}>
-                {e.action}
-                <small>{when(e.created)}</small>
+            {d.jobs.length > 0 && (
+              <small>
+                {d.jobs.length - jobs.length} completed · {jobs.length}{" "}
+                outstanding
+              </small>
+            )}
+            {jobs.map((j) => (
+              <div className="entry" key={j.id}>
+                {name(byId(documents, j.doc))} · {stageLabel(j.stage)}
+                {["Failed", "Needs review"].includes(j.stage) && (
+                  <small>
+                    We couldn’t finish this review. Check the resume and upload
+                    a clearer copy if needed.
+                  </small>
+                )}
+                {j.stage !== "Needs review" && (
+                  <button
+                    onClick={() =>
+                      act(() =>
+                        request(
+                          "/screening/jobs/" +
+                            j.id +
+                            "?action=" +
+                            (["Failed", "Cancelled"].includes(j.stage)
+                              ? "retry"
+                              : "cancel"),
+                          {},
+                        ),
+                      )
+                    }
+                  >
+                    {["Failed", "Cancelled"].includes(j.stage)
+                      ? "Retry"
+                      : "Cancel"}
+                  </button>
+                )}
               </div>
             ))}
-        </section>
-      </div>
+          </section>
+          <section className="panel pad">
+            <div className="row wrap">
+              <h2>Recent activity</h2>
+              <button className="link end" onClick={() => go("Activity")}>
+                View all activity
+              </button>
+            </div>
+            {activity(undefined, 5)}
+          </section>
+        </div>
+      )}
     </>
   );
-
   const screen = !role ? (
-    home
+    <section className="panel pad">
+      <h2>Create a job to start screening</h2>
+      <p>Applications and shortlists are organized by job.</p>
+      {tools}
+    </section>
   ) : (
     <>
-      <section className="hero">
+      <section className="hero jobHeading">
         <div className="row">
           <span className="pill">
             <i className="dot" />
-            {role.state} role
+            {role.state} job
           </span>
           {selector}
         </div>
         <div className="row">
           <h1>{role.title}</h1>
-          <button
-            className="plain"
-            aria-label="Edit role"
-            onClick={() => open("Edit criteria", role.id)}
-          >
-            <Pencil />
-          </button>
         </div>
         <div className="row sub">
           <MapPin size={16} />
@@ -1081,7 +1209,7 @@ function Folio() {
           {
             version(role).criteria.required.split(",").filter(Boolean).length
           }{" "}
-          required · v{role.version}
+          required skills
           <button onClick={() => open("Edit criteria", role.id)}>
             Edit criteria
           </button>
@@ -1093,7 +1221,6 @@ function Folio() {
           <span className="count">{filtered.length}</span>
         </h2>
         <div className="end" />
-        {searchbox}
         <button onClick={() => setExtra(!extra)}>
           <SlidersHorizontal />
           Filters
@@ -1105,28 +1232,73 @@ function Folio() {
         >
           <Download />
         </button>
-        {active.length > 0 && (
-          <>
-            <button onClick={bulk}>
-              <Layers />
-              Bulk screening
-            </button>
-            <button className="green" onClick={upload}>
-              <Upload />
-              Add resumes
-            </button>
-          </>
-        )}
+        <button onClick={() => go("Talent pool")}>All job matches</button>
       </div>
       {extra && (
         <div className="row wrap">
+          <select
+            aria-label="Choose client"
+            value={role.client}
+            onChange={(e) =>
+              go(page, roles.find((r) => r.client === e.target.value)?.id)
+            }
+          >
+            {clients
+              .filter((c) => roles.some((r) => r.client === c.id))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <label>
+            Minimum match %
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={minScore}
+              onChange={(e) => {
+                setMinScore(e.target.value);
+                setOffset(0);
+                setSelected([]);
+              }}
+            />
+          </label>
+          <label>
+            Years of experience
+            <input
+              type="number"
+              min="0"
+              value={minExp}
+              onChange={(e) => {
+                setMinExp(e.target.value);
+                setOffset(0);
+                setSelected([]);
+              }}
+            />
+          </label>
+          <label>
+            {page === "Shortlist" ? "Shortlisted since" : "Applied since"}
+            <input
+              type="date"
+              value={since}
+              onChange={(e) => {
+                setSince(e.target.value);
+                setOffset(0);
+                setSelected([]);
+              }}
+            />
+          </label>
           <select
             aria-label="Sort"
             value={sort}
             onChange={(e) => setSort(e.target.value)}
           >
             {["Recent", "Name", "Coverage"].map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
           <select
@@ -1139,7 +1311,9 @@ function Folio() {
             }}
           >
             {["All candidates", ...stages].map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
           <label className="row">
@@ -1168,7 +1342,13 @@ function Folio() {
               "Unreadable",
               "Stale",
             ].map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x} value={x}>
+                {x === "Stale"
+                  ? "Needs rescreening"
+                  : x === "Missing required"
+                    ? "Required skills to verify"
+                    : x}
+              </option>
             ))}
           </select>
         </div>
@@ -1204,7 +1384,7 @@ function Folio() {
               disabled={busy}
               onClick={() => act(() => screenSelected([role.id]))}
             >
-              Rescreen v{role.version}
+              Screen again
             </button>
           )}
           {active.some((r) => r.id !== role.id) && (
@@ -1259,7 +1439,9 @@ function Folio() {
                   />
                 </th>
                 <th>Candidate</th>
-                <th>Match</th>
+                <th className="hide">Experience</th>
+                <th className="hide">Best job match</th>
+                <th>Job match</th>
                 <th>ATS</th>
                 <th className="hide">Matched skills</th>
                 <th className="wide">Required</th>
@@ -1294,17 +1476,36 @@ function Folio() {
                         <span className="wideText">
                           {name(x)}
                           <small>{role.title}</small>
-                          {stale && <small>Stale · rescreen</small>}
+                          {stale && (
+                            <small>Requirements changed · screen again</small>
+                          )}
                         </span>
                       </button>
+                    </td>
+                    <td className="hide">
+                      {months(x) ? months(x) + " months" : "Verify"}
+                    </td>
+                    <td className="hide">
+                      {best.has(x.id) ? (
+                        <button
+                          className="link"
+                          onClick={() => profile(best.get(x.id)!.id)}
+                        >
+                          {byId(roles, best.get(x.id)!.role).title}
+                        </button>
+                      ) : (
+                        "Pending"
+                      )}
                     </td>
                     <td>
                       {pct == null ? (
                         <small>
                           {res
                             ? "Needs review"
-                            : d.jobs.filter((j) => j.doc === x.id).at(-1)
-                                ?.stage}
+                            : stageLabel(
+                                d.jobs.filter((j) => j.doc === x.id).at(-1)
+                                  ?.stage,
+                              )}
                         </small>
                       ) : (
                         <div
@@ -1386,7 +1587,9 @@ function Folio() {
         )}
       </section>
       <footer className="row sub">
-        {filtered.length} applications · ATS quick check v1
+        {filtered.length}{" "}
+        {filtered.length === 1 ? "application" : "applications"} · Job match
+        measures skill coverage. ATS checks resume readability.
         <div className="end" />
         {offset > 0 && (
           <button onClick={() => setOffset(offset - 20)}>Previous</button>
@@ -1404,25 +1607,25 @@ function Folio() {
   };
   const other = (
     <>
-      <section className="hero">
-        <span className="pill">Recruitment workspace</span>
-        <h1>{page}</h1>
-        {["Talent pool", "Activity", "Clients"].includes(page) && searchbox}
-      </section>
       <section className="panel pad">
         {page === "Clients" && (
           <>
-            <button className="green" onClick={() => open("Add client")}>
-              <Plus />
-              Add client
-            </button>
+            {!clients.some((c) => search(c.name)) && (
+              <p>
+                {q
+                  ? "No matching clients."
+                  : "Add your first client to start hiring."}
+              </p>
+            )}
             {clients
               .filter((c) => search(c.name))
               .map((c) => (
                 <div className="entry" key={c.id}>
                   <div className="row">
                     <b>{c.name}</b>
-                    {c.archived ? "Archived" : ""}
+                    <span className="pill">
+                      {c.archived ? "Archived" : "Active"}
+                    </span>
                     <button
                       className="end"
                       onClick={() => open("Edit client", c.id)}
@@ -1430,6 +1633,51 @@ function Folio() {
                       Edit
                     </button>
                   </div>
+                  <p>
+                    {c.details.Contact ||
+                      c.details.Email ||
+                      "No primary contact"}{" "}
+                    · {active.filter((r) => r.client === c.id).length} open jobs
+                    ·{" "}
+                    {
+                      new Set(
+                        apps
+                          .filter((a) => byId(roles, a.role).client === c.id)
+                          .map((a) => a.doc),
+                      ).size
+                    }{" "}
+                    candidates
+                  </p>
+                  <details>
+                    <summary>View details</summary>
+                    {clientFields
+                      .filter((k) => c.details[k])
+                      .map((k) => (
+                        <p key={k}>
+                          <b>{k}</b> {c.details[k]}
+                        </p>
+                      ))}
+                    <div className="row wrap">
+                      {roles
+                        .filter((r) => r.client === c.id)
+                        .map((r) => (
+                          <button
+                            key={r.id}
+                            onClick={() => go("Shortlist", r.id)}
+                          >
+                            {r.title} shortlist
+                          </button>
+                        ))}
+                      <button
+                        onClick={() => {
+                          go("Reports");
+                          setClientId(c.id);
+                        }}
+                      >
+                        Client reports
+                      </button>
+                    </div>
+                  </details>
                   <div className="row wrap">
                     {roles
                       .filter((r) => r.client === c.id)
@@ -1450,13 +1698,14 @@ function Folio() {
           <>
             <h2>Check a resume</h2>
             <p>
-              Standalone check · No application created. Original checks clear
-              when you edit the text.
+              Check readability without creating an application. Editing the
+              text clears the file assessment.
             </p>
             {d.text_only && (
               <p>
                 Files are read on this device. Only extracted text is checked.
-                Review OCR and formatting before using the result.
+                Check the extracted text for reading errors before using the
+                result.
               </p>
             )}
             <input
@@ -1548,6 +1797,7 @@ function Folio() {
         {page === "Activity" && activity()}
         {page === "Team" && (
           <Team
+            admin={admin}
             user={me.data!.id}
             clients={clients}
             call={request}
@@ -1555,9 +1805,10 @@ function Folio() {
           />
         )}
         {page === "Team" &&
-          d.members.map((m) => (
+          d.members.map((m, i) => (
             <p key={m.actor}>
-              {m.actor} · {m.access}
+              {m.actor === me.data?.id ? "You" : "Team member " + (i + 1)} ·{" "}
+              {m.access.replace("_", " ")}
             </p>
           ))}
         {page === "Settings" && (
@@ -1580,32 +1831,42 @@ function Folio() {
               </label>
               {save("Save profile")}
             </form>
+            <div className="row wrap">
+              <button onClick={() => go("Team")}>Team members</button>
+              <button onClick={() => go("Integrations")}>Import resumes</button>
+            </div>
+            {cloud && (
+              <p>
+                To change your password, sign out and choose Forgot password on
+                the sign-in screen.
+              </p>
+            )}
+            <p>
+              Only upload resumes you have permission to process. AI can help
+              identify skills. Review the evidence before making a decision.
+            </p>
             <h2>New workspace</h2>
             {workspace}
           </>
         )}
         {page === "Interviews" && (
-          <>
-            <h2>Interview log</h2>
-            <p>Record manual scheduling and changes from candidate profiles.</p>
-            {d.events
-              .filter((e) => e.action.includes("nterview"))
-              .map((e) => (
-                <div className="entry" key={e.id}>
-                  <button onClick={() => profile(e.subject, "History")}>
-                    {name(doc(byId(apps, e.subject)))}
-                  </button>
-                  {e.action} · {e.details.reason} · {e.details.notes}
-                </div>
-              ))}
-          </>
+          <Interviews
+            rows={interviews}
+            blind={blind}
+            open={(id) => profile(id, "History")}
+            feedback={(id, date) => {
+              profile(id, "Notes");
+              mode("Feedback");
+              setMeetingDate(date);
+            }}
+          />
         )}
         {page === "Talent pool" && (
           <>
-            <h2>Cross-role evidence</h2>
+            <h2>Compare job matches</h2>
             <p>
-              {documents.length} unique files. Names and extracted text are
-              searchable.
+              Compare each candidate across jobs. Select a score to review the
+              supporting evidence.
             </p>
             <div className="scroll">
               <table>
@@ -1672,7 +1933,10 @@ function Folio() {
               <select
                 aria-label="Client"
                 value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
+                onChange={(e) => {
+                  setClientId(e.target.value);
+                  setReportJob("");
+                }}
               >
                 <option value="">All clients</option>
                 {clients.map((c) => (
@@ -1681,16 +1945,47 @@ function Folio() {
                   </option>
                 ))}
               </select>
-              <b>Current stage by role</b>
+              <select
+                aria-label="Job"
+                value={reportJob}
+                onChange={(e) => setReportJob(e.target.value)}
+              >
+                <option value="">All jobs</option>
+                {roles
+                  .filter((r) => !clientId || r.client === clientId)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.title}
+                    </option>
+                  ))}
+              </select>
+              <label>
+                Applications since
+                <input
+                  type="date"
+                  value={since}
+                  onChange={(e) => setSince(e.target.value)}
+                />
+              </label>
+              <b>Hiring progress</b>
             </div>
             {roles
-              .filter((r) => !clientId || r.client === clientId)
+              .filter(
+                (r) =>
+                  (!clientId || r.client === clientId) &&
+                  (!reportJob || r.id === reportJob),
+              )
               .map((r) => {
-                const aa = apps.filter((a) => a.role === r.id);
+                const aa = apps.filter(
+                  (a) =>
+                    a.role === r.id &&
+                    (!since || day(new Date(a.created)) >= since),
+                );
                 return (
                   <div className="entry" key={r.id}>
                     <h3>
-                      {r.title} · {aa.length} applications
+                      {r.title} · {aa.length}{" "}
+                      {aa.length === 1 ? "application" : "applications"}
                     </h3>
                     {stages.map((s) => {
                       const n = aa.filter((a) => a.status === s).length;
@@ -1703,9 +1998,22 @@ function Folio() {
                         </div>
                       );
                     })}
+                    {aa.some((a) => a.status === "Shortlisted") && (
+                      <button
+                        onClick={() =>
+                          exportRows(
+                            aa
+                              .filter((a) => a.status === "Shortlisted")
+                              .map((a) => a.id),
+                          )
+                        }
+                      >
+                        Export shortlist
+                      </button>
+                    )}
                     {aa.length > 0 && (
                       <button onClick={() => exportRows(aa.map((a) => a.id))}>
-                        Export role
+                        Export screening report
                       </button>
                     )}
                   </div>
@@ -1715,27 +2023,12 @@ function Folio() {
         )}
         {page === "Integrations" && (
           <>
-            <h2>Connections</h2>
+            <h2>Import candidates from a spreadsheet</h2>
             <Csv
               call={request}
               refresh={() => data.refetch()}
               roles={active.map((r) => ({ id: version(r).id, name: r.title }))}
             />
-            {cloud && <p>Account email · Supabase Auth</p>}
-            <p>JD inference · {d.provider}</p>
-            {[
-              "Greenhouse",
-              "Lever",
-              "Zoho Recruit",
-              "Workable",
-              "Calendar",
-              "Outlook",
-              "Recruiter SMTP",
-            ].map((x) => (
-              <div key={x} className="entry">
-                {x} · Connector unavailable
-              </div>
-            ))}
           </>
         )}
         {["Help", "Demo guide"].includes(page) && (
@@ -1757,8 +2050,8 @@ function Folio() {
             </ol>
             <pre>{sample}</pre>
             <p>
-              Rules-based coverage. JD model · {d.provider}. Use synthetic
-              documents only.
+              Check suggested skills against the resume before deciding. Use
+              synthetic documents only.
             </p>
             {d.demo_enabled && (
               <div className="row wrap">
@@ -1780,6 +2073,26 @@ function Folio() {
   const reviewForm = (decision = false) => (
     <form
       onSubmit={submit(async (f) => {
+        if (!decision && reviewMode === "Schedule") {
+          const date = new Date(String(f.get("date")));
+          if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now())
+            throw Error("Choose a future interview time.");
+          f.set("action", "Interview");
+          f.set(
+            "reason",
+            "Interview on " +
+              date.toISOString() +
+              " with " +
+              String(f.get("host")).trim(),
+          );
+          f.delete("host");
+          f.delete("date");
+        }
+        if (!decision && meetingDate && reviewMode === "Feedback")
+          f.set(
+            "reason",
+            "Completed interview on " + meetingDate.toISOString(),
+          );
         await request("/applications/" + current.id, {
           revision: current.revision,
           result: result(current)?.id || "",
@@ -1797,15 +2110,20 @@ function Folio() {
           </p>
           <input type="hidden" name="action" value="Decision" />
           <label>
-            New status
+            {target === "Closed"
+              ? "Reject and close application"
+              : "New status"}
             <select
               name="status"
               defaultValue={
-                current.status === "Shortlisted" ? "New" : "Shortlisted"
+                target ||
+                (current.status === "Shortlisted" ? "New" : "Shortlisted")
               }
             >
               {stages.map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {x}
+                </option>
               ))}
             </select>
           </label>
@@ -1822,7 +2140,9 @@ function Folio() {
                 "Check extraction",
                 "Revisit decision",
               ].map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {x}
+                </option>
               ))}
             </select>
           </label>
@@ -1831,7 +2151,15 @@ function Folio() {
         <>
           <label>
             Record
-            <select name="action">
+            <select
+              name="action"
+              value={reviewMode}
+              onChange={(e) => {
+                mode(e.target.value);
+                setMeetingDate(undefined);
+              }}
+            >
+              <option value="Schedule">Schedule interview</option>
               {[
                 "Note",
                 "Correction",
@@ -1840,22 +2168,55 @@ function Folio() {
                 "Cancel interview",
                 "Feedback",
               ].map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {x}
+                </option>
               ))}
             </select>
           </label>
-          <label>
-            Details or interview date, timezone and interviewer
-            <textarea name="reason" required />
-          </label>
+          {reviewMode === "Schedule" ? (
+            <>
+              <label>
+                Date and time (
+                {Intl.DateTimeFormat().resolvedOptions().timeZone})
+                <input required name="date" type="datetime-local" />
+              </label>
+              <label>
+                Interviewer
+                <input name="host" required pattern=".*\S.*" maxLength={120} />
+              </label>
+              <p>
+                This records the interview in Folio. Send invitations
+                separately.
+              </p>
+            </>
+          ) : meetingDate ? (
+            <p>
+              Confirm the interview on {meetingDate.toLocaleString()} took
+              place.
+            </p>
+          ) : (
+            <label>
+              Details
+              <textarea name="reason" required />
+            </label>
+          )}
         </>
       )}
       <label>
-        Additional notes
-        <textarea name="notes" />
+        {meetingDate ? "Interview feedback" : "Additional notes"}
+        <textarea name="notes" required={!!meetingDate} />
       </label>
       <div className="row">
-        {save(decision ? "Confirm decision" : "Save record")}
+        {save(
+          decision
+            ? "Confirm decision"
+            : reviewMode === "Schedule"
+              ? "Save interview"
+              : meetingDate
+                ? "Confirm completion"
+                : "Save record",
+        )}
         <button type="button" onClick={() => open("")}>
           Cancel
         </button>
@@ -1867,15 +2228,53 @@ function Folio() {
       <h3>
         {name(doc(current))} · {byId(roles, current.role).title}
       </h3>
-      <div className="row">
+      {!blind && (
+        <p>
+          {doc(current).extraction?.emails?.join(" · ") || "Email unavailable"}{" "}
+          {doc(current).extraction?.phones?.join(" · ")}
+        </p>
+      )}
+      <p>
+        {months(doc(current))
+          ? months(doc(current)) + " months of documented employment"
+          : "Experience needs verification"}{" "}
+        · ATS {doc(current).extraction?.ats.quick.total ?? "unavailable"}
+      </p>
+      <div className="row wrap">
         <span className="pill">{current.status}</span>
         {result(current)?.version === version(byId(roles, current.role)).id ? (
-          <button className="green" onClick={() => decide(current.id)}>
-            Change status
-          </button>
+          <>
+            <button className="green" onClick={() => decide(current.id)}>
+              {current.status === "Shortlisted"
+                ? "Remove from shortlist"
+                : "Shortlist"}
+            </button>
+            <button onClick={() => decide(current.id)}>Change status</button>
+            <button onClick={() => decide(current.id, "Closed")}>Reject</button>
+          </>
         ) : (
-          <span>Current screening required</span>
+          <span>Screen this resume before changing its status.</span>
         )}
+      </div>
+      <div className="row wrap">
+        <button
+          onClick={() => {
+            mode("Schedule");
+            setMeetingDate(undefined);
+            setSection("Notes");
+          }}
+        >
+          Schedule interview
+        </button>
+        <button
+          onClick={() => {
+            mode("Note");
+            setMeetingDate(undefined);
+            setSection("Notes");
+          }}
+        >
+          Add note
+        </button>
       </div>
       <div className="tabs">
         {[
@@ -1883,6 +2282,7 @@ function Folio() {
           "ATS",
           "Original",
           "Background",
+          "Interviews",
           "Questions",
           "Notes",
           "History",
@@ -1891,15 +2291,57 @@ function Folio() {
           <button
             className={section === t ? "active" : ""}
             key={t}
-            onClick={() => setSection(t)}
+            onClick={() => {
+              if (t === "Notes") {
+                mode("Note");
+                setMeetingDate(undefined);
+              }
+              setSection(t);
+            }}
           >
-            {t}
+            {(
+              {
+                Evidence: "Overview",
+                Background: "Experience",
+                Original: "Resume",
+                History: "Activity",
+                Versions: "Past results",
+                Questions: "Interview questions",
+              } as Record<string, string>
+            )[t] || t}
           </button>
         ))}
       </div>
+      {section === "Interviews" && (
+        <>
+          <h3>Interview history</h3>
+          {!interviews.some((x) => x.id === current.id) && (
+            <p>No interviews recorded.</p>
+          )}
+          {interviews
+            .filter((x) => x.id === current.id)
+            .map((i) => (
+              <p key={i.e.id}>
+                {i.status} ·{" "}
+                {i.slot ? i.slot.date.toLocaleString() : when(i.e.created)}{" "}
+                {!blind && (i.slot?.host || i.e.details.reason)}
+              </p>
+            ))}
+        </>
+      )}
       {section === "Evidence" &&
         (result(current) ? (
           <>
+            <p>
+              <b>Matched skills</b>{" "}
+              {result(current)!.report.matched.join(", ") ||
+                "No skills confirmed"}
+            </p>
+            <p>
+              <b>Verify with candidate</b>{" "}
+              {result(current)!.report.missing.join(", ") ||
+                "No additional skills flagged"}
+            </p>
             <Evidence report={result(current)!.report} />
             {doc(current).extraction?.inference?.summary && (
               <section className="atsbox">
@@ -1916,10 +2358,10 @@ function Folio() {
         (blind ? "Names hidden" : <Background ex={doc(current).extraction} />)}
       {section === "Questions" && (
         <>
-          <h3>Manual interview templates</h3>
+          <h3>Suggested interview questions</h3>
           <p>
             Edit and approve questions individually. Saved questions appear in
-            History.
+            Activity.
           </p>
           {Object.keys(result(current)?.report.items || {}).map((skill) => (
             <form
@@ -1956,7 +2398,10 @@ function Folio() {
         ) : (
           <>
             {cloud && doc(current).extraction?.scan !== "Cleared" ? (
-              <p>Original restricted until malware scanning clears the file.</p>
+              <p>
+                The original file is unavailable. Review the extracted text
+                below.
+              </p>
             ) : (
               <button
                 onClick={() =>
@@ -1974,7 +2419,7 @@ function Folio() {
                 Download original
               </button>
             )}
-            <p>{doc(current).extraction?.inference?.state}</p>
+
             <pre>{doc(current).extraction?.text}</pre>
           </>
         ))}
@@ -1985,30 +2430,13 @@ function Folio() {
           .filter((r) => r.application === current.id)
           .map((r) => (
             <details key={r.id}>
-              <summary>
-                v{byId(versions, r.version).number} · {when(r.created)}
-              </summary>
+              <summary>Screened {when(r.created)}</summary>
               <Evidence report={r.report} />
             </details>
           ))}
     </>
   );
 
-  const details = (names: string[], initial?: Record<string, string>) => (
-    <details>
-      <summary>Additional details</summary>
-      <div className="split">
-        {names.map((k) => (
-          <label key={k}>
-            {k}
-            <input name={k} defaultValue={initial?.[k]} />
-          </label>
-        ))}
-      </div>
-    </details>
-  );
-  const values = (fields: string[], f: FormData) =>
-    Object.fromEntries(fields.map((k) => [k, f.get(k)]));
   const close = () => {
     if (busy) return;
     setModal("");
@@ -2016,27 +2444,23 @@ function Folio() {
   };
   return (
     <>
-      <header>
-        <nav>
-          {brand}
-          {tabs.map((v, i) => {
-            const Icon = icons[i];
-            return (
-              <button
-                key={v}
-                className={page === v ? "active" : ""}
-                onClick={() => go(v)}
-              >
-                <Icon />
-                {v}
-              </button>
-            );
-          })}
-          <button onClick={() => open("More")}>
-            More <ChevronDown />
-          </button>
+      <Shell
+        page={page}
+        go={(v) =>
+          v === "Upload"
+            ? active.length
+              ? bulk()
+              : create()
+            : v === "Shortlist" &&
+                !apps.some((a) => a.role === rid && a.status === "Shortlisted")
+              ? go(v, apps.find((a) => a.status === "Shortlisted")?.role)
+              : go(v)
+        }
+        logo={brand}
+        name={me.data?.display_name}
+        account={() => open("More")}
+        workspace={
           <select
-            className="end"
             aria-label="Workspace"
             value={org}
             onChange={(e) => switchTo(e.target.value)}
@@ -2047,16 +2471,39 @@ function Folio() {
               </option>
             ))}
           </select>
-          <button
-            className="avatar"
-            aria-label="Account"
-            onClick={() => open("More")}
-          >
-            {me.data?.id.slice(0, 2).toUpperCase()}
-          </button>
-        </nav>
-      </header>
-      <main>
+        }
+        search={
+          [
+            "Clients",
+            "Job roles",
+            "Talent pool",
+            "Shortlist",
+            "Screening",
+          ].includes(page)
+            ? searchbox
+            : null
+        }
+        action={
+          page === "Job roles" ? (
+            <button className="green" onClick={create}>
+              <Plus />
+              {clients.some((c) => !c.archived) ? "Create job" : "Add client"}
+            </button>
+          ) : page === "Clients" ? (
+            <button className="green" onClick={() => open("Add client")}>
+              <Plus />
+              Add client
+            </button>
+          ) : ["Screening", "Shortlist"].includes(page) && active.length ? (
+            <button className="green" onClick={upload}>
+              <Upload />
+              Upload resumes
+            </button>
+          ) : page === "Settings" ? (
+            <button onClick={() => open("More")}>Account options</button>
+          ) : null
+        }
+      >
         {!modal && warning}
         {notice && !modal && (
           <p className="atsbox" role="status">
@@ -2085,13 +2532,22 @@ function Folio() {
               <div role="status">
                 {receipt.ids.length === 0
                   ? "All results already available"
-                  : completed.length +
+                  : (processing.length
+                      ? stageLabel(processing[0].stage) + " · "
+                      : "") +
+                    completed.length +
                     " completed · " +
                     processing.length +
                     " processing · " +
                     problems.length +
                     " need attention"}
               </div>
+              {problems.some((j) => j.stage === "Failed") && (
+                <p>
+                  {problems.filter((j) => j.stage === "Failed").length} failed.
+                  Review issues to retry.
+                </p>
+              )}
               {tracked.length > 0 && (
                 <progress
                   aria-label="Finished jobs"
@@ -2121,9 +2577,9 @@ function Folio() {
             </section>
           )}
         {page === "Reports" &&
-          d.shares.map((x) => (
+          d.shares.map((x, i) => (
             <div className="panel pad row" key={x.id}>
-              Share {x.id.slice(0, 8)} · Expires {when(x.expires)}{" "}
+              Shared shortlist {i + 1} · Expires {when(x.expires)}{" "}
               <button
                 className="end"
                 onClick={() =>
@@ -2142,11 +2598,20 @@ function Folio() {
           : ["Screening", "Shortlist"].includes(page)
             ? screen
             : other}
-      </main>
+      </Shell>
       {modal && (
         <Modal
           key={modal}
-          title={modal}
+          title={
+            (
+              {
+                More: "Account",
+                "Add resumes": "Screen resumes",
+                "Bulk screening": "Screen resumes",
+                "Create role": "Create job",
+              } as Record<string, string>
+            )[modal] || modal
+          }
           close={close}
           wide={["Compare", "Candidate profile"].includes(modal)}
         >
@@ -2155,7 +2620,7 @@ function Folio() {
             <div className="menu">
               {menu.map((m) => (
                 <button key={m} onClick={() => go(m)}>
-                  {m}
+                  {m === "Integrations" ? "Import resumes" : m}
                 </button>
               ))}
               <button
@@ -2217,172 +2682,17 @@ function Folio() {
             </form>
           )}
           {["Create role", "Edit criteria"].includes(modal) && (
-            <form
-              onSubmit={submit(async (f) => {
-                const id = await request<string>("/jobs?id=" + edit, {
-                  client: edited?.client || f.get("client"),
-                  title: f.get("title"),
-                  required: f.get("required"),
-                  preferred: f.get("preferred"),
-                  state: f.get("state"),
-                  version: edited?.version || 0,
-                  approved: f.has("approved"),
-                  details: values(fields, f),
-                });
-                go("Screening", id);
-              })}
-            >
-              <label>
-                Client
-                <select
-                  name="client"
-                  disabled={!!edited}
-                  defaultValue={edited?.client}
-                >
-                  {clients
-                    .filter((c) => !c.archived)
-                    .map((c) => (
-                      <option value={c.id} key={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Role title
-                <input name="title" defaultValue={edited?.title} required />
-              </label>
-              <small>
-                Separate skill units with commas. Use OR for alternatives.
-              </small>
-              <label>
-                Required skills
-                <textarea
-                  name="required"
-                  defaultValue={edited && version(edited).criteria.required}
-                />
-              </label>
-              <label>
-                Preferred skills
-                <input
-                  name="preferred"
-                  defaultValue={edited && version(edited).criteria.preferred}
-                />
-              </label>
-              <details>
-                <summary>Analyze a job description</summary>
-                <label>
-                  Job description
-                  <textarea
-                    name="Description"
-                    defaultValue={edited?.details.Description}
-                    onChange={() => {
-                      setPassages([]);
-                      setAnalysisLabel("");
-                    }}
-                  />
-                </label>
-                <small>
-                  Model · {d.provider}. Only submit synthetic job text.
-                </small>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={(e) => {
-                    const text = new FormData(e.currentTarget.form!).get(
-                      "Description",
-                    );
-                    void act(async () => {
-                      const out = await request<{
-                        passages: typeof passages;
-                        method: string;
-                        unavailable?: string;
-                      }>("/jobs/analyze-description", { text });
-                      setPassages(out.passages);
-                      setAnalysisLabel(
-                        out.method +
-                          " · " +
-                          out.passages.length +
-                          " suggestions" +
-                          (out.unavailable ? " · AI unavailable" : ""),
-                      );
-                    }, false);
-                  }}
-                >
-                  Analyze description
-                </button>
-                {analysisLabel && <p role="status">{analysisLabel}</p>}
-                {passages.map((p, i) => (
-                  <div key={i} className="entry">
-                    <b>
-                      {p.kind} · {p.term}
-                    </b>
-                    <p>{p.quote}</p>
-                    <div className="row">
-                      {["required", "preferred"].map((k) => (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={(e) => {
-                            const input =
-                              e.currentTarget.form!.elements.namedItem(
-                                k,
-                              ) as HTMLInputElement;
-                            const other =
-                              e.currentTarget.form!.elements.namedItem(
-                                k === "required" ? "preferred" : "required",
-                              ) as HTMLInputElement;
-                            const different = (s: string) =>
-                              s.trim().toLowerCase() !==
-                              p.term.trim().toLowerCase();
-                            other.value = other.value
-                              .split(/[,\n]/)
-                              .filter(different)
-                              .join(", ");
-                            input.value = [
-                              input.value
-                                .split(/[,\n]/)
-                                .filter(different)
-                                .join(", "),
-                              p.term,
-                            ]
-                              .filter(Boolean)
-                              .join(", ");
-                          }}
-                        >
-                          Add {k}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </details>
-              {details(
-                fields.filter((k) => k !== "Description"),
-                edited?.details,
-              )}
-              <label>
-                State
-                <select name="state" defaultValue={edited?.state || "Open"}>
-                  {["Open", "Draft", "Paused", "Closed", "Archived"].map(
-                    (x) => (
-                      <option key={x}>{x}</option>
-                    ),
-                  )}
-                </select>
-              </label>
-              <label className="row">
-                <input type="checkbox" name="approved" />I approve these
-                criteria
-              </label>
-              {edited && (
-                <p>
-                  New version. Previous results remain available until you
-                  explicitly rescreen.
-                </p>
-              )}
-              {save(edited ? "Save new version" : "Save role")}
-            </form>
+            <JobForm
+              clients={clients}
+              edited={edited}
+              criteria={edited ? version(edited).criteria : undefined}
+              act={act}
+              request={request}
+              go={go}
+              busy={busy}
+              submit={submit}
+              save={save}
+            />
           )}
           {["Bulk screening", "Add resumes"].includes(modal) && (
             <Bulk
@@ -2391,6 +2701,7 @@ function Folio() {
               roles={active.map((r) => ({
                 id: r.id,
                 version: version(r).id,
+                client: byId(clients, r.client).name,
                 label: byId(clients, r.client).name + " · " + r.title,
               }))}
               initial={active.includes(role) ? role.id : ""}
@@ -2502,7 +2813,11 @@ function Folio() {
                 ),
               )}
             >
-              <p>{readyIds.length} applications ready to export</p>
+              <p>
+                {readyIds.length}{" "}
+                {readyIds.length === 1 ? "application" : "applications"} ready
+                to export
+              </p>
               {exportIds.length > readyIds.length && (
                 <p>
                   {exportIds.length - readyIds.length} excluded because they
@@ -2512,9 +2827,9 @@ function Folio() {
               <label>
                 Format
                 <select name="format">
-                  <option>csv</option>
-                  <option>xlsx</option>
-                  <option>pdf</option>
+                  <option value="csv">CSV</option>
+                  <option value="xlsx">Excel</option>
+                  <option value="pdf">PDF</option>
                 </select>
               </label>
               <label className="row">
