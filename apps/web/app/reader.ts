@@ -67,10 +67,20 @@ async function docx(file: File) {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.querySelector("parsererror")) throw Error();
   return Array.from(doc.getElementsByTagNameNS("*", "p"), (paragraph) =>
-    Array.from(
-      paragraph.getElementsByTagNameNS("*", "t"),
-      (node) => node.textContent,
-    ).join(""),
+    Array.from(paragraph.getElementsByTagNameNS("*", "*"), (node) => {
+      // Word can store many lines inside one paragraph, split across runs.
+      switch (node.localName) {
+        case "t":
+          return node.textContent ?? "";
+        case "br":
+        case "cr":
+          return "\n";
+        case "tab":
+          return "\t";
+        default:
+          return "";
+      }
+    }).join(""),
   ).join("\n");
 }
 

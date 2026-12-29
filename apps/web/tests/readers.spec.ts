@@ -23,7 +23,7 @@ test("scanner-free workspace transmits only extracted text to ATS", async ({
   await source.close();
   const doc = zipSync({
     "word/document.xml": strToU8(
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Skills: React and SQL</w:t></w:r></w:p></w:document>',
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Skills: React and SQL</w:t><w:br/><w:t>Experience</w:t><w:cr/><w:t>Jan 2022</w:t><w:tab/><w:t>- May 2024</w:t></w:r></w:p></w:document>',
     ),
   });
   for (const [ext, buffer] of [
@@ -44,5 +44,10 @@ test("scanner-free workspace transmits only extracted text to ATS", async ({
     expect(body).toContain('filename="test.txt"');
     expect(body).toContain("React");
     await expect(result).toHaveValue(/React/);
+    if (ext === "docx") {
+      await expect(result).toHaveValue(
+        "Skills: React and SQL\nExperience\nJan 2022\t- May 2024",
+      );
+    }
   }
 });
