@@ -108,6 +108,10 @@ test("OTP signup, expiry, resend and isolated password recovery", async ({
   await label("Organization name").fill("Example");
   await label("Email").fill(address);
   const pass = crypto.randomUUID();
+  await btn("Show passwords").click();
+  await expect(label("Password")).toHaveAttribute("type", "text");
+  await btn("Hide passwords").click();
+  await expect(label("Confirm password")).toHaveAttribute("type", "password");
   await label("Password").fill(pass);
   await label("Confirm password").fill(pass + "x");
   await btn("Create account").click();
@@ -153,6 +157,9 @@ test("OTP signup, expiry, resend and isolated password recovery", async ({
   expect(dashboard).toBe(false);
   const next = crypto.randomUUID();
   await label("New password").fill(next);
+  await btn("Show passwords").click();
+  await expect(label("New password")).toHaveAttribute("type", "text");
+  await btn("Hide passwords").click();
   await label("Confirm new password").fill(next);
   await btn("Update password").click();
   await expect(

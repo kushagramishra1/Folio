@@ -348,18 +348,25 @@ export function meetings(items: Items) {
     );
 }
 export function Interviews({
+  initial,
   rows,
   open,
   feedback,
   blind,
 }: {
+  initial: "All" | "Upcoming" | "Follow up";
   rows: ReturnType<typeof meetings>;
   open: (id: string) => void;
   feedback: (id: string, date?: Date) => void;
   blind: boolean;
 }) {
-  const [tab, set] = useState("All");
-  const view = rows.filter((x) => tab === "All" || x.status === tab);
+  const [tab, set] = useState<string>(initial);
+  const view = rows.filter(
+    (x) =>
+      tab === "All" ||
+      x.status === tab ||
+      (tab === "Upcoming" && x.status === "Today"),
+  );
   return (
     <>
       <h2>Interview schedule</h2>

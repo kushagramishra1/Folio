@@ -307,6 +307,7 @@ function Folio() {
     [since, setSince] = useState(""),
     [reportJob, setReportJob] = useState(""),
     [page, setPage] = useState("Home"),
+    [scope, setScope] = useState(""),
     [rid, setRid] = useState(""),
     [modal, setModal] = useState(""),
     [focus, setFocus] = useState(""),
@@ -324,7 +325,7 @@ function Folio() {
     [ats, setAts] = useState<ATS>(),
     [notice, setNotice] = useState(""),
     [sort, setSort] = useState("Recent"),
-    [offset, setOffset] = useState(0),
+    [requestedOffset, setOffset] = useState(0),
     [clientId, setClientId] = useState(""),
     [edit, setEdit] = useState(""),
     [extra, setExtra] = useState(false);
@@ -357,6 +358,7 @@ function Folio() {
         (location.pathname === "/screening" ? "Screening" : "Home"),
     );
     setRid(p.get("role") || "");
+    setScope(p.get("scope") || "");
     setModal("");
     setClientId("");
     setError("");
@@ -398,8 +400,10 @@ function Folio() {
       window.removeEventListener("popstate", readUrl);
     };
   }, []);
-  function go(view: string, id = rid) {
-    history.pushState(null, "", "?" + new URLSearchParams({ view, role: id }));
+  function go(view: string, id = rid, scope = "") {
+    const query = new URLSearchParams({ view, role: id });
+    if (scope) query.set("scope", scope);
+    history.pushState(null, "", "?" + query);
     readUrl();
     window.scrollTo(0, 0);
   }
@@ -795,6 +799,11 @@ function Folio() {
             (result(a)?.report.overall.pct ?? -1)
           : b.created.localeCompare(a.created),
     );
+  // A decision can remove the final row of a filtered page.
+  const offset = Math.min(
+    requestedOffset,
+    Math.max(0, Math.floor((filtered.length - 1) / 20) * 20),
+  );
   const upload = () => open("Add resumes");
   const bulk = () => open("Bulk screening");
   const tracked =
@@ -910,22 +919,23 @@ function Folio() {
       limit={limit}
       open={id ? undefined : (a) => profile(a, "History")}
       detail={
-        id && !blind
-          ? (e) => (
-              <>
-                {(e.details.reason || e.details.notes) && (
-                  <p>
-                    {interviewText(e)} {e.details.notes}
-                  </p>
-                )}
-                {e.details.snapshot && (
-                  <details>
-                    <summary>Decision snapshot</summary>
-                    <Evidence report={e.details.snapshot} />
-                  </details>
-                )}
-              </>
-            )
+        id
+          ? (e) =>
+              blind ? null : (
+                <>
+                  {(e.details.reason || e.details.notes) && (
+                    <p>
+                      {interviewText(e)} {e.details.notes}
+                    </p>
+                  )}
+                  {e.details.snapshot && (
+                    <details>
+                      <summary>Decision snapshot</summary>
+                      <Evidence report={e.details.snapshot} />
+                    </details>
+                  )}
+                </>
+              )
           : undefined
       }
     />
@@ -956,7 +966,7 @@ function Folio() {
   );
   const openJobs =
     page === "Job roles"
-      ? roles.filter((r) =>
+      ? (scope === "open" ? active : roles).filter((r) =>
           search(r.title + " " + byId(clients, r.client).name),
         )
       : active;
@@ -999,6 +1009,7 @@ function Folio() {
                       i === 2
                         ? apps.find((a) => a.status === "Shortlisted")?.role
                         : "",
+                      i === 0 ? "open" : i === 3 ? "upcoming" : "",
                     )
                   }
                 >
@@ -1031,7 +1042,19 @@ function Folio() {
       <div className="row wrap">
         <h2>{page === "Job roles" ? "Job openings" : "Active job openings"}</h2>
         {page === "Job roles" ? (
-          <span className="end sub">{roles.length} jobs</span>
+          <div className="row end">
+            <select
+              aria-label="Job status"
+              value={scope === "open" ? "open" : ""}
+              onChange={(e) => go("Job roles", rid, e.target.value)}
+            >
+              <option value="">All jobs</option>
+              <option value="open">Open jobs</option>
+            </select>
+            <span className="sub">
+              {openJobs.length} {openJobs.length === 1 ? "job" : "jobs"}
+            </span>
+          </div>
         ) : (
           <button className="link end" onClick={() => go("Job roles")}>
             View all jobs <ArrowRight />
@@ -1114,13 +1137,19 @@ function Folio() {
               </button>
             )}
             {upcoming.length > 0 && (
-              <button className="task" onClick={() => go("Interviews")}>
+              <button
+                className="task"
+                onClick={() => go("Interviews", rid, "upcoming")}
+              >
                 View upcoming interviews
                 <ChevronRight />
               </button>
             )}
             {interviews.some((i) => i.status === "Follow up") && (
-              <button className="task" onClick={() => go("Interviews")}>
+              <button
+                className="task"
+                onClick={() => go("Interviews", rid, "follow-up")}
+              >
                 Check past interviews and add feedback
                 <ChevronRight />
               </button>
@@ -1221,7 +1250,7 @@ function Folio() {
           <span className="count">{filtered.length}</span>
         </h2>
         <div className="end" />
-        <button onClick={() => setExtra(!extra)}>
+        <button aria-expanded={extra} onClick={() => setExtra(!extra)}>
           <SlidersHorizontal />
           Filters
         </button>
@@ -1718,6 +1747,10 @@ function Folio() {
                 if (file)
                   void act(
                     async () => {
+                      // Never offer the previous assessment while reading a replacement.
+                      setAts(undefined);
+                      setText("");
+                      setNotice("");
                       const f = new FormData();
                       f.append(
                         "file",
@@ -1746,6 +1779,8 @@ function Folio() {
                 rows={8}
                 value={text}
                 onChange={(e) => {
+                  setError("");
+                  setNotice("");
                   setText(e.target.value);
                   setAts(undefined);
                 }}
@@ -1755,6 +1790,8 @@ function Folio() {
               <button
                 disabled={busy}
                 onClick={() => {
+                  setError("");
+                  setNotice("");
                   setText(sample);
                   setAts(undefined);
                 }}
@@ -1851,6 +1888,14 @@ function Folio() {
         )}
         {page === "Interviews" && (
           <Interviews
+            key={scope}
+            initial={
+              scope === "upcoming"
+                ? "Upcoming"
+                : scope === "follow-up"
+                  ? "Follow up"
+                  : "All"
+            }
             rows={interviews}
             blind={blind}
             open={(id) => profile(id, "History")}
