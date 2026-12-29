@@ -3,6 +3,8 @@ import jwt
 from fastapi import APIRouter, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 import db as d
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 router = APIRouter()
 supabase = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -28,6 +30,21 @@ def password(v, salt):
     return hashlib.scrypt(v.encode(), salt=salt.encode(), n=16384, r=8, p=1).hex()
 
 
+def verified_session(claims):
+    # Only the Auth-owned account and session can establish verification.
+    with d.engine.connect() as c:
+        return c.scalar(
+            text("""
+            select exists(select 1 from auth.users u join auth.sessions s on s.user_id=u.id
+            where u.id=cast(:uid as uuid) and s.id=cast(:sid as uuid)
+              and u.email_confirmed_at is not null and lower(u.email)=lower(:email)
+              and (u.banned_until is null or u.banned_until < now())
+              and (s.not_after is null or s.not_after > now()))
+        """),
+            dict(uid=claims["sub"], sid=claims["session_id"], email=claims["email"]),
+        )
+
+
 def actor(authorization: str = Header("")):
     token = authorization.removeprefix("Bearer ")
     if not token or not authorization.startswith("Bearer "):
@@ -41,15 +58,18 @@ def actor(authorization: str = Header("")):
                 algorithms=["RS256", "ES256"],
                 issuer=supabase + "/auth/v1",
                 audience="authenticated",
-                options={"require": ["exp", "sub"]},
+                options={"require": ["exp", "sub", "session_id"]},
             )
             if (
                 claims.get("is_anonymous")
                 or claims.get("role") != "authenticated"
                 or not claims.get("email")
+                or not verified_session(claims)
             ):
                 raise HTTPException(401, "Verified email account required")
             return claims["sub"]
+        except (SQLAlchemyError, jwt.PyJWKClientConnectionError):
+            raise HTTPException(503, "Session verification unavailable. Retry shortly.") from None
         except jwt.PyJWTError:
             raise HTTPException(401, "Invalid session")
     with d.engine.connect() as c:
@@ -78,17 +98,35 @@ def workspace(c, name, u):
     return o
 
 
+def provision(c, u, metadata):
+    from sqlalchemy.dialects.postgresql import insert
+
+    # These are display labels only. Never look up an organization by its name.
+    def label(key, default):
+        value = metadata.get(key) if isinstance(metadata, dict) else None
+        return (value.strip()[:120] or default) if isinstance(value, str) else default
+
+    created = c.execute(
+        insert(d.profiles)
+        .values(id=u, display_name=label("full_name", ""))
+        .on_conflict_do_nothing()
+        .returning(d.profiles.c.id)
+    ).scalar()
+    if created and not c.scalar(d.members.select().where(d.members.c.actor == u)):
+        workspace(c, label("organization_name", "My workspace"), u)
+
+
 @router.get("/auth/me")
 def me(u: str = Depends(actor)):
     with d.engine.begin() as c:
         if keys:
-            from sqlalchemy.dialects.postgresql import insert
-
-            created = c.execute(
-                insert(d.profiles).values(id=u).on_conflict_do_nothing().returning(d.profiles.c.id)
-            ).scalar()
-            if created and not c.scalar(d.members.select().where(d.members.c.actor == u)):
-                workspace(c, "My workspace", u)
+            metadata = c.scalar(
+                text(
+                    "select raw_user_meta_data from auth.users where id=cast(:id as uuid) and email_confirmed_at is not null"
+                ),
+                {"id": u},
+            )
+            provision(c, u, metadata)
         return dict(
             display_name=c.scalar(
                 d.profiles.select()

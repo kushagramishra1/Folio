@@ -11,6 +11,7 @@ export type Receipt = {
 };
 type Item = { file: File; error?: string };
 type Props = {
+  textOnly: boolean;
   org: string;
   roles: { id: string; version: string; label: string }[];
   initial: string;
@@ -20,6 +21,7 @@ type Props = {
   lock: (value: boolean) => void;
 };
 export function Bulk({
+  textOnly,
   org,
   roles,
   initial,
@@ -198,6 +200,12 @@ export function Bulk({
             </label>
           ))}
         </div>
+        {textOnly && (
+          <p>
+            Files are read on this device. Only text is uploaded. Check
+            extracted text for OCR errors.
+          </p>
+        )}
         <label
           className="drop"
           onDragOver={(e) => e.preventDefault()}

@@ -52,6 +52,12 @@ attempts = defaultdict(deque)
 
 @app.middleware("http")
 async def secure(req: Request, call_next):
+    if d.preview_without_db and req.url.path not in ("/api/health", "/api/v1/health"):
+        return JSONResponse(
+            {"detail": "Workspace services are disabled in this preview."},
+            503,
+            headers={"Cache-Control": "no-store"},
+        )
     if (
         req.method == "POST"
         and req.client
@@ -96,12 +102,14 @@ def conflict(req, e):
     return JSONResponse({"detail": "Conflict. Refresh and retry."}, 409)
 
 
+@app.head("/api/health")
 @app.get("/api/health")
 @api.get("/health")
 def health():
     return {"status": "up"}
 
 
+@app.head("/api/health/ready")
 @app.get("/api/health/ready")
 @api.get("/health/ready")
 def ready():
@@ -579,6 +587,8 @@ def overview(c, o):
             .where(d.docs.c.org == o)
         ).mappings()
     ]
+    data["text_only"] = text_only()
+    data["demo_enabled"] = demo_enabled()
     data["provider"] = providers.config(o)[1]
     data["shares"] = [
         dict(id=r["id"], expires=r["expires"])
@@ -646,6 +656,8 @@ def dashboard(s=Depends(member)):
             members=[membership],
             shares=[],
             provider=providers.config(o)[1],
+            demo_enabled=demo_enabled(),
+            text_only=text_only(),
         )
 
 
@@ -716,9 +728,19 @@ def report_link(id: str, s=access):
     return storage.sign(s[0], artifact["digest"], kind="report")
 
 
+def text_only():
+    return not d.local and not os.getenv("CLAMSCAN_PATH") and (
+        os.getenv("ALLOW_UNSCANNED_EXTRACTION") != "true"
+    )
+
+
+def demo_enabled():
+    return os.getenv("DEMO_MODE", "true" if d.local else "false") == "true"
+
+
 @api.post("/demo")
 def demo(reset: bool = False, u: str = Depends(__import__("auth").actor)):
-    if os.getenv("DEMO_MODE", "true" if d.local else "false") != "true":
+    if not demo_enabled():
         raise HTTPException(403, "Demo disabled")
     from demo import seed
 

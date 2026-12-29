@@ -109,6 +109,7 @@ def test_signed_identity(monkeypatch):
         ),
     )
     claims = dict(
+        session_id=d.uid(),
         iss=auth.supabase + "/auth/v1",
         aud="authenticated",
         role="authenticated",
@@ -122,6 +123,10 @@ def test_signed_identity(monkeypatch):
             "Bearer " + jwt.encode({**claims, **overrides}, private, algorithm="ES256")
         )
 
+    monkeypatch.setattr(auth, "verified_session", lambda _: False)
+    with pytest.raises(HTTPException):
+        verify()
+    monkeypatch.setattr(auth, "verified_session", lambda _: True)
     assert verify() == claims["sub"]
     for invalid in [
         dict(iss="other"),
@@ -142,3 +147,42 @@ def test_profile_and_settings(api):
     assert ok(api.get("organization/settings")) == {"region": "test"}
     signin(api, email="different@example.com")
     assert not ok(api.get("organization/settings"))
+
+
+def test_provisioning(api):
+    from auth import provision
+
+    u = d.uid()
+    with d.engine.begin() as c:
+        other = d.add(c, d.organizations, name="Same label")
+        provision(
+            c,
+            u,
+            {
+                "organization_name": "Same label",
+                "full_name": "Test User",
+                "org": other,
+                "access": "admin",
+            },
+        )
+        provision(c, u, {"organization_name": "Different"})
+        rows = c.execute(d.members.select().where(d.members.c.actor == u)).mappings().all()
+        assert len(rows) == 1 and rows[0]["org"] != other
+        assert (
+            c.scalar(
+                d.profiles.select()
+                .with_only_columns(d.profiles.c.display_name)
+                .where(d.profiles.c.id == u)
+            )
+            == "Test User"
+        )
+
+
+def test_public_only_preview(monkeypatch):
+    monkeypatch.setattr(d, "preview_without_db", True)
+    with TestClient(app) as root:
+        assert root.get("/api/health").json() == {"status": "up"}
+        assert root.head("/api/health").status_code == 200
+        assert root.get("/api/health/ready").status_code == 503
+        assert root.get("/api/v1/auth/me").status_code == 503
+        assert root.post("/api/internal/process-jobs").status_code == 503

@@ -8,7 +8,7 @@ The scoring, extraction, role matrix, audit trail, reports and demo pipeline alr
 
 ## Current implementation
 
-The service definitions use apps/web and apps/api. The API prefix is preserved. The React shell requests protected records only after session restoration. Local testing supports isolated SQLite, while a configured Supabase URL defaults to hosted mode. Vercel always requires PostgreSQL and the Supabase project origin.
+The service definitions use apps/web and apps/api. The API prefix is preserved. The React shell requests protected records only after session restoration. Local testing supports isolated SQLite, while a configured Supabase URL defaults to hosted mode. Vercel workspace access requires PostgreSQL and the Supabase project origin. A Preview with only public settings serves the frontend and API liveness.
 
 ### Persistent records
 
@@ -29,4 +29,4 @@ Direct browser database writes and reads are denied. Admins have workspace acces
 
 Different resume bytes create separate document versions without an automatic cross-version identity merge. No standalone template library, notification inbox or persistent provider configuration UI exists. No full historical SQLite importer is included. Duplicate detection uses exact bytes. Activity and screening progress use existing events and jobs. Parsing and Matching cover extraction and analysis, with warnings attached to results. The dashboard still fetches a complete authorized snapshot. Large workspaces may exceed function response limits and need pagination. Bulk CSV and demo ingestion still perform synchronous Storage requests. Original deletion preserves derived data. Orphaned permanent files after failed writes or demo resets require reconciliation.
 
-No hosted antivirus or OCR binary is bundled. The process time budget is soft for in-flight extraction. Verify package size, subprocess behavior and real function limits before accepting untrusted files. Rate limiting for local session attempts is per process. Use Supabase Auth rate limits and platform protections in production. All screening remains advisory. See TEST_RESULTS.md for evidence and external dependencies.
+No server antivirus or OCR executable is bundled. When no scanner is configured, the hosted UI uses same-origin browser PDF and OCR workers, reads DOCX text and submits only UTF-8 text. In this mode duplicate checks use the resulting text bytes. The process time budget is soft for in-flight extraction. Verify package size, subprocess behavior and real function limits before accepting untrusted files. Rate limiting for local session attempts is per process. Use Supabase Auth rate limits and platform protections in production. All screening remains advisory. See TEST_RESULTS.md for evidence and external dependencies.

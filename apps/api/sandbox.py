@@ -40,8 +40,15 @@ def scan(data):
 
 
 def extract(filename, data):
-    state = scan(data)
     suffix = Path(filename).suffix.lower()
+    # Strict UTF-8 input is handled as pasted text. Never release its original.
+    if suffix == ".txt" and not os.getenv("CLAMSCAN_PATH") and (
+        os.getenv("VERCEL") or os.getenv("SUPABASE_URL")
+    ):
+        output = parse(filename, data)
+        output["scan"] = "Text only - original restricted"
+        return output
+    state = scan(data)
     if suffix == ".txt":
         output = parse(filename, data)
     else:

@@ -21,3 +21,8 @@ curl.exe -i -X POST "$site/api/internal/process-jobs"
 ~~~
 
 Expect up, ready and 401 respectively once deployment protection permits the request. Confirm /api/v1/auth/me rejects missing credentials. Check browser Network for one /api/v1 prefix on the production origin. Use that origin in Supabase URL Configuration and Vault. Configure Cron last. Follow CLIENT_DEMO_GUIDE.md and inspect private Storage. If a release fails, disable the schedule and restore the previous deployment. Retain schema and records.
+
+
+## Preview with public settings only
+
+Keep server credentials scoped to Production. On a Preview without DATABASE_URL, GET /api/health reports process liveness. Readiness, workspace and worker endpoints return 503. Run authenticated tests from the local cloud build against the designated Folio project. Run npm ci before building so Next can collect same-origin reader assets. Keep the Python dependency list in apps/api/requirements.txt and lint settings in ruff.toml. A lint-only pyproject.toml caused Vercel to skip the requirements file.

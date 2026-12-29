@@ -58,6 +58,7 @@ type Doc = Org & {
   filename: string;
   source: string;
   extraction?: Extract & {
+    scan?: string;
     inference?: { state: string };
     text: string;
     ats: ATS;
@@ -103,6 +104,8 @@ type Application = Entity & {
 type Data = {
   shares: { id: string; expires: string }[];
   provider: string;
+  demo_enabled: boolean;
+  text_only: boolean;
   clients: Client[];
   roles: Role[];
   versions: Version[];
@@ -355,6 +358,7 @@ function Folio() {
     setError("");
   }
   useEffect(() => {
+    let active = false;
     const subscription = cloud?.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         setShared([]);
@@ -365,7 +369,17 @@ function Folio() {
         queryClient.clear();
         setOrg("");
       }
-      setToken(session?.access_token || "");
+      if (
+        event === "SIGNED_IN" &&
+        session?.user.email_confirmed_at &&
+        !location.hash &&
+        !active
+      ) {
+        history.replaceState(null, "", "/dashboard");
+        readUrl();
+      }
+      active = !!session;
+      setToken(session?.user.email_confirmed_at ? session.access_token : "");
       setReady(true);
     });
     if (!cloud) {
@@ -427,8 +441,8 @@ function Folio() {
     }
     return res.json();
   }
-  function clear() {
-    if (cloud && token) void cloud.auth.signOut({ scope: "local" });
+  function clear(revoke = true) {
+    if (cloud && token && revoke) void cloud.auth.signOut({ scope: "local" });
     setSignup(false);
     setShared([]);
     sessionStorage.removeItem("token");
@@ -477,14 +491,15 @@ function Folio() {
     setReceipt(undefined);
     go("Home", "");
   }
-  async function act(fn: () => Promise<unknown>, close = true) {
+  async function act(fn: () => Promise<unknown>, close = true, refresh = true) {
     if (busy) return;
     setError("");
     setBusy(true);
     try {
       await fn();
-      await queryClient.invalidateQueries({ queryKey: ["data", org] });
-      if (close) setModal("");
+      if (refresh)
+        await queryClient.invalidateQueries({ queryKey: ["data", org] });
+      if (close) setModal((current) => (current === modal ? "" : current));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -646,7 +661,7 @@ function Folio() {
           <>
             <p>{(me.error || data.error)?.message}</p>
             <button onClick={() => location.reload()}>Retry</button>
-            <button onClick={clear}>Sign out</button>
+            <button onClick={() => clear()}>Sign out</button>
           </>
         ) : orgs?.length === 0 ? (
           workspace
@@ -1425,27 +1440,47 @@ function Folio() {
               Standalone check · No application created. Original checks clear
               when you edit the text.
             </p>
+            {d.text_only && (
+              <p>
+                Files are read on this device. Only extracted text is checked.
+                Review OCR and formatting before using the result.
+              </p>
+            )}
             <input
               type="file"
               aria-label="Check file"
+              disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                e.target.value = "";
                 if (file)
-                  void act(async () => {
-                    const f = new FormData();
-                    f.append("file", file);
-                    const x = await request<{ text: string; ats: ATS }>(
-                      "/ats/check",
-                      f,
-                    );
-                    setText(x.text);
-                    setAts(x.ats);
-                  });
+                  void act(
+                    async () => {
+                      const f = new FormData();
+                      f.append(
+                        "file",
+                        d.text_only
+                          ? await (await import("./reader")).textFile(file)
+                          : file,
+                      );
+                      const x = await request<{ text: string; ats: ATS }>(
+                        "/ats/check",
+                        f,
+                      );
+                      setText(x.text);
+                      setAts(x.ats);
+                    },
+                    false,
+                    false,
+                  );
               }}
             />
+            {busy && <p role="status">Checking resume…</p>}
             <label>
               Resume text
               <textarea
+                aria-label="Resume text"
+                disabled={busy}
                 rows={8}
                 value={text}
                 onChange={(e) => {
@@ -1456,6 +1491,7 @@ function Folio() {
             </label>
             <div className="row wrap">
               <button
+                disabled={busy}
                 onClick={() => {
                   setText(sample);
                   setAts(undefined);
@@ -1465,9 +1501,13 @@ function Folio() {
               </button>
               <button
                 className="green"
+                disabled={busy}
                 onClick={() =>
-                  act(async () =>
-                    setAts(await request<ATS>("/ats/check-text", { text })),
+                  act(
+                    async () =>
+                      setAts(await request<ATS>("/ats/check-text", { text })),
+                    false,
+                    false,
                   )
                 }
               >
@@ -1668,6 +1708,7 @@ function Folio() {
               refresh={() => data.refetch()}
               roles={active.map((r) => ({ id: version(r).id, name: r.title }))}
             />
+            {cloud && <p>Account email · Supabase Auth</p>}
             <p>JD inference · {d.provider}</p>
             {[
               "Greenhouse",
@@ -1676,7 +1717,7 @@ function Folio() {
               "Workable",
               "Calendar",
               "Outlook",
-              "SMTP",
+              "Recruiter SMTP",
             ].map((x) => (
               <div key={x} className="entry">
                 {x} · Connector unavailable
@@ -1706,16 +1747,18 @@ function Folio() {
               Rules-based coverage. JD model · {d.provider}. Use synthetic
               documents only.
             </p>
-            <div className="row wrap">
-              <button
-                className="green"
-                disabled={busy}
-                onClick={() => act(() => demo())}
-              >
-                Open demo workspace
-              </button>
-              <button onClick={() => open("Reset demo")}>Reset demo</button>
-            </div>
+            {d.demo_enabled && (
+              <div className="row wrap">
+                <button
+                  className="green"
+                  disabled={busy}
+                  onClick={() => act(() => demo())}
+                >
+                  Open demo workspace
+                </button>
+                <button onClick={() => open("Reset demo")}>Reset demo</button>
+              </div>
+            )}
           </>
         )}
       </section>
@@ -1891,21 +1934,25 @@ function Folio() {
           "Names hidden"
         ) : (
           <>
-            <button
-              onClick={() =>
-                act(
-                  () =>
-                    request(
-                      "/resumes/" + current.doc + "/download",
-                      undefined,
-                      doc(current).filename,
-                    ),
-                  false,
-                )
-              }
-            >
-              Download original
-            </button>
+            {cloud && doc(current).extraction?.scan !== "Cleared" ? (
+              <p>Original restricted until malware scanning clears the file.</p>
+            ) : (
+              <button
+                onClick={() =>
+                  act(
+                    () =>
+                      request(
+                        "/resumes/" + current.doc + "/download",
+                        undefined,
+                        doc(current).filename,
+                      ),
+                    false,
+                  )
+                }
+              >
+                Download original
+              </button>
+            )}
             <p>{doc(current).extraction?.inference?.state}</p>
             <pre>{doc(current).extraction?.text}</pre>
           </>
@@ -2091,10 +2138,19 @@ function Folio() {
                 </button>
               ))}
               <button
+                disabled={busy}
                 onClick={() =>
                   act(async () => {
-                    if (!cloud) await request("/auth/logout", {});
-                    clear();
+                    if (cloud) {
+                      const { error } = await cloud.auth.signOut({
+                        scope: "local",
+                      });
+                      if (error)
+                        throw Error(
+                          "Sign out failed. Check your connection and retry.",
+                        );
+                    } else await request("/auth/logout", {});
+                    clear(false);
                   })
                 }
               >
@@ -2309,6 +2365,7 @@ function Folio() {
           )}
           {["Bulk screening", "Add resumes"].includes(modal) && (
             <Bulk
+              textOnly={d.text_only}
               org={org}
               roles={active.map((r) => ({
                 id: r.id,
@@ -2318,7 +2375,7 @@ function Folio() {
               initial={active.includes(role) ? role.id : ""}
               upload={(body) =>
                 cloud
-                  ? directUpload(body, request)
+                  ? directUpload(body, request, d.text_only)
                   : request("/resumes/bulk-upload", body)
               }
               refresh={() => data.refetch()}

@@ -53,8 +53,10 @@ def database(raw):
     )
 
 
-engine = database(url)
-if engine.dialect.name == "sqlite":
+# A public-config-only Preview can serve liveness, never tenant data.
+preview_without_db = os.getenv("VERCEL_ENV") == "preview" and not url
+engine = None if preview_without_db else database(url)
+if engine is not None and engine.dialect.name == "sqlite":
 
     @event.listens_for(engine, "connect")
     def setup(c, _):

@@ -20,3 +20,17 @@
 6. With permission to email a test mailbox, sign up, check invalid and expired codes, resend, verify and confirm the first workspace. Reload and sign out. Use Forgot password, enter the recovery code and new password, then sign in again. Check that a revoked refresh session cannot be restored. Access tokens remain valid until expiry. Keep JWT lifetime short enough for your revocation requirements.
 
 The app renders a public shell. The Supabase JS client persists and refreshes sessions in the browser. No private data is server-rendered. API checks protect the records. The first authenticated /auth/me request provisions the profile and default workspace in one transaction. Admins can invite verified account IDs. An invitation expires after 24 hours. Share the one-time code privately.
+
+## OTP integration checks
+
+The installed Supabase JS SDK accepts email verification with type email and recovery with type recovery. Signup metadata supplies display labels only. FastAPI verifies the issuer, signature, audience, expiry, confirmed email and active Auth session. The first verified profile request provisions a fresh workspace only when there is no existing membership. Do not grant browser roles access to the auth schema.
+
+Recovery uses an isolated in-memory client. Reloading during recovery requires restarting the flow. The UI uses a ten-minute clock from the successful send response and a one-minute resend delay. Supabase decides actual validity. Invalid, reused and expired codes may receive the same error response.
+
+To run the browser interception tests, build and start the Supabase-configured web app on 127.0.0.1 port 3126. From apps/web in a separate PowerShell terminal run the following. The test intercepts external HTTPS requests and uses a synthetic account.
+
+~~~powershell
+$env:FOLIO_OTP_TEST="1"
+npm.cmd test -- otp.spec.ts --workers=1
+Remove-Item Env:FOLIO_OTP_TEST
+~~~

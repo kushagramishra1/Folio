@@ -1,4 +1,25 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, copyFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+// Keep PDF and OCR workers, model and WebAssembly on the application origin.
+const root = fileURLToPath(new URL(".", import.meta.url));
+const assets = join(root, "public", "readers");
+if (
+  existsSync(join(root, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"))
+) {
+  mkdirSync(assets, { recursive: true });
+  for (const source of [
+    "pdfjs-dist/build/pdf.worker.min.mjs",
+    "tesseract.js/dist/worker.min.js",
+    "tesseract.js/dist/worker.min.js.LICENSE.txt",
+    "tesseract.js-core/tesseract-core-lstm.wasm.js",
+    "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+  ])
+    copyFileSync(
+      join(root, "node_modules", source),
+      join(assets, basename(source)),
+    );
+}
 if (
   !process.env.VERCEL &&
   process.env.FOLIO_TEST_MODE !== "1" &&
