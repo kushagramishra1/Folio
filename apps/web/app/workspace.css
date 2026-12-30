@@ -6,7 +6,7 @@ body {
 }
 .workspace {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 214px minmax(0, 1fr);
   min-height: 100dvh;
 }
 .workspace aside {
@@ -415,7 +415,7 @@ dialog .row > button.plain.end {
     gap: 10px;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 900px) {
   .workspace {
     display: block;
   }

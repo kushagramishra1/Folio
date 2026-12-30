@@ -136,7 +136,10 @@ test("interview shortcuts filter pending work, completion persists and feedback 
   await click(p, "Close");
   await click(p, "Home");
   await p.locator(".tiles button").nth(3).click();
-  await expect(p.locator(".tabs .active")).toHaveText("Upcoming");
+  await expect(p.locator(".tabs .active")).toHaveText("Today");
+  await expect(p.getByText(/No interviews here/)).toBeVisible();
+  await click(p, "Upcoming");
+  await expect(p.getByText("Ari", { exact: true })).toBeVisible();
   await click(p, "Home");
   await click(p, "View upcoming interviews");
   await expect

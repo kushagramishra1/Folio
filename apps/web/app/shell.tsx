@@ -14,12 +14,12 @@ import {
   X,
   FileCheck2,
   ChevronDown,
-  UserRound,
+  Search,
 } from "lucide-react";
 const routes = [
   ["Home", "Home", House],
-  ["Clients", "Clients", Building2],
   ["Job roles", "Jobs", BriefcaseBusiness],
+  ["Clients", "Clients", Building2],
   ["Upload", "Screen resumes", ScanLine],
   ["Screening", "Candidates", Users],
   ["Shortlist", "Shortlists", Bookmark],
@@ -40,6 +40,9 @@ export function Shell({
   go,
   account,
   workspace,
+  find,
+  organization,
+  access,
   logo,
   name,
   children,
@@ -50,6 +53,9 @@ export function Shell({
   go: (view: string) => void;
   account: () => void;
   workspace: ReactNode;
+  find: () => void;
+  organization?: string;
+  access?: string;
   logo: ReactNode;
   name?: string;
   children: ReactNode;
@@ -59,10 +65,10 @@ export function Shell({
   const [mobile, setMobile] = useState(
     () =>
       typeof window !== "undefined" &&
-      window.matchMedia("(max-width:1000px)").matches,
+      window.matchMedia("(max-width:900px)").matches,
   );
   useEffect(() => {
-    const query = window.matchMedia("(max-width:1000px)");
+    const query = window.matchMedia("(max-width:900px)");
     const update = () => {
       if (!query.matches) menu.current?.close();
       setMobile(query.matches);
@@ -77,20 +83,9 @@ export function Shell({
   const nav = (
     <nav aria-label="Workspace navigation">
       {logo}
-      {routes.map(([id, label, Icon]) => (
-        <button
-          key={id}
-          className={id === "Settings" ? "preferences" : ""}
-          aria-current={page === id ? "page" : undefined}
-          onClick={() => {
-            menu.current?.close();
-            go(id);
-          }}
-        >
-          <Icon />
-          {label}
-        </button>
-      ))}
+      {routes.slice(0, 1).map(navItem)}
+      <span className="navSection">Recruitment</span>
+      {routes.slice(1).map(navItem)}
       {workspace}
       <button
         className="person"
@@ -100,12 +95,39 @@ export function Shell({
           account();
         }}
       >
-        <UserRound />
-        <span>{name || "My account"}</span>
+        <span className="face">
+          {name
+            ?.trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((x) => x[0])
+            .join("")
+            .toUpperCase() || "Me"}
+        </span>
+        <span>
+          {name || "My account"}
+          <small>{access}</small>
+        </span>
         <ChevronDown className="end" />
       </button>
     </nav>
   );
+  function navItem([id, label, Icon]: (typeof routes)[number]) {
+    return (
+      <button
+        key={id}
+        className={id === "Settings" ? "preferences" : ""}
+        aria-current={page === id ? "page" : undefined}
+        onClick={() => {
+          menu.current?.close();
+          go(id);
+        }}
+      >
+        <Icon />
+        {label}
+      </button>
+    );
+  }
   return (
     <div className="workspace">
       <aside>{!mobile && nav}</aside>
@@ -128,12 +150,22 @@ export function Shell({
           >
             <Menu />
           </button>
-          <h1>{title}</h1>
-          <div className="end" />
-          {search}
-          {action}
+          <strong>{organization || "Workspace"}</strong>
+          <span className="crumb"> / &nbsp; {title}</span>
+          <button className="end finder" onClick={find}>
+            <Search /> Find candidates
+          </button>
         </header>
-        <main>{children}</main>
+        <main data-view={page}>
+          {page !== "Home" && (
+            <div className="row wrap pageTitle">
+              <h1>{title}</h1>
+              {action}
+            </div>
+          )}
+          {search}
+          {children}
+        </main>
       </div>
     </div>
   );

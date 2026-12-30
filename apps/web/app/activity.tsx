@@ -100,6 +100,7 @@ export function present(data: Data, name: (doc: Doc) => string) {
           if (client) title = client.name + " saved";
           break;
         case "Generated report":
+          if (job) title = job.title + " report exported";
           Icon = FileText;
           break;
       }
@@ -354,7 +355,7 @@ export function Interviews({
   feedback,
   blind,
 }: {
-  initial: "All" | "Upcoming" | "Follow up";
+  initial: "Today" | "All" | "Upcoming" | "Follow up";
   rows: ReturnType<typeof meetings>;
   open: (id: string) => void;
   feedback: (id: string, date?: Date) => void;
@@ -399,13 +400,13 @@ export function Interviews({
           profile.
         </p>
       )}
-      {view.map(({ id, e, slot, status, who, role }) => (
+      {view.map(({ id, e, slot, status, who, role, client }) => (
         <div className="entry row wrap" key={e.id}>
           <div>
             <button className="link" onClick={() => open(id)}>
               {who}
             </button>
-            <small>{role}</small>
+            <small>{[role, client?.name].filter(Boolean).join(" · ")}</small>
           </div>
           <div>
             {slot ? slot.date.toLocaleString() : !blind && e.details.reason}

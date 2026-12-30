@@ -1,0 +1,756 @@
+body {
+  --g: #086b54;
+  --hover: #064f40;
+  --b: #e0e8e4;
+  --dim: #596e66;
+  --mint: #e2f3eb;
+  --radius: 15px;
+  --gap: 20px;
+  color: #192f2b;
+  background: #f6f8f7;
+  font:
+    14px/1.45 Arial,
+    sans-serif;
+}
+button,
+input,
+select,
+textarea {
+  border-color: #dee6e2;
+  padding: 10px 14px;
+}
+button {
+  font-weight: 600;
+  gap: 8px;
+}
+button:not(:disabled):hover,
+.workspace nav button[aria-current] {
+  background: #def2e9;
+  color: #05654f;
+}
+button.green,
+.folio-auth button.green {
+  background: var(--g);
+  color: white;
+  border-color: transparent;
+}
+button.green:not(:disabled):hover {
+  background: var(--hover);
+  color: white;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button svg {
+  width: 18px;
+  height: 18px;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+h1 {
+  font-size: 28px;
+  letter-spacing: -1px;
+}
+h2,
+dialog h2 {
+  font-size: 17px;
+  letter-spacing: -0.4px;
+}
+h3 {
+  font-size: 14px;
+  margin: 20px 0 9px;
+}
+small,
+.workspace .tiles small,
+.sub,
+.crumb {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+}
+small {
+  margin-top: 3px;
+}
+p {
+  color: #536b64;
+  margin: 5px 0 16px;
+  line-height: 1.45;
+}
+.brand b {
+  color: #098066;
+  font-size: 14px;
+  letter-spacing: 0;
+  font-weight: 750;
+}
+.brand.row,
+.workspace nav .brand {
+  letter-spacing: -1px;
+  font-size: 25px;
+}
+.workspace nav .brand {
+  padding: 0 10px 28px;
+}
+.workspace nav {
+  padding: 24px 15px;
+}
+.workspace nav button {
+  height: 44px;
+  gap: 13px;
+  color: #52645f;
+  font-weight: 500;
+}
+.navSection {
+  font-weight: bold;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin: 20px 12px 5px;
+  color: var(--dim);
+}
+.workspace nav .person {
+  margin-top: 10px;
+  padding: 12px 6px;
+  height: auto;
+  border-top: 1px solid var(--b);
+  text-align: left;
+  border-radius: 0;
+  color: inherit;
+}
+.workspace nav .person span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workspace nav select {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.workspace .bar {
+  min-height: 68px;
+  padding: 16px 3%;
+  gap: 11px;
+}
+.bar strong {
+  overflow-wrap: anywhere;
+  max-width: 60%;
+}
+.finder {
+  font-weight: 400;
+  color: #546761;
+}
+.desk main {
+  max-width: 1457px;
+  width: 94%;
+  padding: 26px 0 45px;
+}
+.pageTitle {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.desk .search {
+  margin: 0 0 16px;
+}
+.desk .search input {
+  width: min(100%, 460px);
+}
+.panel,
+.intro,
+.clientCard {
+  border: 1px solid var(--b);
+  border-radius: var(--radius);
+}
+.panel.pad,
+.clientCard {
+  padding: 20px;
+}
+.link,
+.task {
+  font-size: 13px;
+  padding: 6px;
+  min-height: 32px;
+}
+.intro.welcome,
+.welcomeAuth .hero {
+  isolation: isolate;
+  position: relative;
+  background: var(--mint);
+  padding: 25px 28px;
+  overflow: hidden;
+  display: block;
+  margin: 0;
+}
+.intro > svg,
+.welcomeAuth .hero > svg {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 55%;
+  height: 100%;
+  z-index: -1;
+}
+.intro.welcome p {
+  margin: 5px 0 16px;
+  color: #536b64;
+}
+.intro h1 {
+  max-width: 62%;
+}
+.intro .row.wrap {
+  gap: 11px;
+}
+.workspace .tiles {
+  gap: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 17px 0;
+  margin: var(--gap) 0;
+}
+.workspace .tiles .tile {
+  display: flex;
+  gap: 13px;
+  border: 0;
+  border-right: 1px solid var(--b);
+  padding: 2px 9%;
+  border-radius: 0;
+  height: 100%;
+}
+.workspace .tiles .tile:last-child {
+  border: none;
+}
+.workspace .tiles .tile b {
+  line-height: 1.25;
+  display: block;
+}
+.workspace .tiles .tile small {
+  margin: 0 0 3px;
+  line-height: 1.45;
+}
+.workspace .tiles .tileicon {
+  padding: 11px;
+  border-radius: 12px;
+  display: flex;
+  color: inherit;
+}
+.tileicon svg {
+  width: 21px;
+  height: 21px;
+}
+.face {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #e2eee9;
+  font-size: 12px;
+  font-weight: bold;
+  color: #245e4d;
+  flex: none;
+}
+.face[data-tint="0"],
+.workspace .tile [data-tint="0"] {
+  background: #dcf3e9;
+}
+.face[data-tint="1"],
+.workspace .tile [data-tint="1"] {
+  background: #eae6fa;
+}
+.face[data-tint="2"],
+.workspace .tile [data-tint="2"] {
+  background: #ffedd9;
+}
+.face[data-tint="3"],
+.workspace .tile [data-tint="3"] {
+  background: #dfedff;
+}
+.briefing {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(285px, 1fr);
+  gap: var(--gap);
+}
+.briefing .panel,
+.cards .panel {
+  min-width: 0;
+  margin: 0;
+}
+.head {
+  padding: 18px 20px;
+  margin: 0;
+}
+.slot {
+  padding: 16px 20px;
+  border-top: 1px solid var(--b);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.slot time {
+  border-right: 3px solid #7fb6a6;
+  font-weight: bold;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+.identity,
+.slot button,
+.workspace .compact {
+  padding: 0;
+  border: 0;
+  text-align: left;
+  gap: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workspace table th {
+  background: #f8faf9;
+  color: #576961;
+  font-weight: 500;
+  font-size: 12px;
+}
+.workspace table th,
+.workspace table td {
+  border-color: #e7edea;
+  text-align: left;
+}
+.briefing table th,
+.workspace .briefing table td,
+main[data-view="Talent pool"] :is(td, th) {
+  padding: 14px 18px;
+}
+.workspace .briefing table td {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.briefing .link {
+  white-space: nowrap;
+}
+.match,
+.pill {
+  display: inline-block;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 4px 9px;
+}
+.match,
+.pill:not(.blue, .gold) {
+  background: #e5f5ec;
+  color: #146447;
+}
+.pill.blue {
+  background: #eef1fa;
+  color: #485a86;
+}
+.sectionTitle {
+  margin-top: 22px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.jobCard.panel {
+  padding: 20px;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.shortcuts {
+  margin: 12px 0;
+}
+.shortcuts .task {
+  width: auto;
+  border: none;
+  gap: 6px;
+}
+.listings {
+  margin-top: 16px;
+}
+.listings .jobrow {
+  grid-template-columns: 1fr 1fr auto;
+  gap: 14px;
+  border: 1px solid var(--b);
+  align-self: stretch;
+}
+.listings .jobrow > div:first-child {
+  grid-column: 1/-1;
+}
+.listings .jobrow button {
+  grid-area: auto;
+  white-space: normal;
+  padding: 6px;
+}
+.clientCard {
+  padding: 20px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.clientCard .row {
+  flex-wrap: wrap;
+}
+.clientCard button {
+  white-space: normal;
+}
+main[data-view="Settings"] h2:not(:first-child),
+main[data-view="Settings"] .row {
+  margin-top: 20px;
+}
+main[data-view="Settings"] input {
+  max-width: 480px;
+  display: block;
+}
+main[data-view="Reports"] .entry {
+  padding: 18px 0;
+}
+main[data-view="Reports"] progress {
+  max-width: 540px;
+}
+main[data-view="Talent pool"] td button {
+  color: var(--g);
+  border: 0;
+}
+main[data-view="Talent pool"] th {
+  white-space: normal;
+}
+.directory,
+.toolbar {
+  margin: 14px 0;
+}
+.workspace td .compact {
+  max-width: 220px;
+}
+dialog:not(.mobileMenu) {
+  border-radius: 17px;
+  max-height: 90dvh;
+}
+dialog::backdrop {
+  background: #0c292655;
+  backdrop-filter: none;
+}
+dialog.drawer {
+  height: auto;
+  margin: auto;
+  width: min(680px, 96%);
+}
+.matches {
+  margin: 0 0 18px;
+}
+.matches button {
+  width: 100%;
+  border: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 5px 8px;
+  text-align: left;
+  white-space: normal;
+  gap: 4px;
+}
+.matches button[aria-pressed="true"] {
+  background: #f2faf6;
+}
+.matches progress {
+  grid-column: 1/-1;
+  margin: 0;
+  height: 6px;
+  border: 0;
+  appearance: none;
+  background: #e5ede9;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.matches progress::-webkit-progress-bar {
+  background: #e5ede9;
+}
+.matches progress::-webkit-progress-value {
+  background: #168467;
+}
+dialog[aria-label="Compare"] {
+  width: min(1060px, 96%);
+  height: auto;
+}
+dialog[aria-label="Compare"] > .row:nth-child(2) {
+  grid-row: 2;
+}
+dialog[aria-label="Compare"] > section {
+  grid-row: 3;
+  min-width: 0;
+  padding: 14px 0;
+}
+dialog[aria-label="Compare"] select {
+  margin-bottom: 12px;
+}
+dialog[aria-label="Screen resumes"] {
+  width: min(720px, 96%);
+}
+.bulkFields .drop {
+  background: #f6fbf8;
+  border-color: #86b7a5;
+  padding: 28px;
+}
+.welcomeAuth {
+  padding: 5vh 0;
+  max-width: 960px;
+}
+.welcomeAuth .hero {
+  border-radius: var(--radius);
+  margin-bottom: 24px;
+}
+.welcomeAuth .hero h1 {
+  margin-top: 16px;
+}
+.welcomeAuth .auth,
+.folio-auth {
+  border-radius: var(--radius);
+  border: 1px solid var(--b);
+  padding: 26px;
+  margin: 24px auto;
+}
+body:has(.welcomeAuth) {
+  background: #f1f8f4;
+}
+@media (max-width: 1160px) {
+  .briefing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace .tiles .tile {
+    padding: 2px 8px;
+  }
+  .workspace .tiles .tileicon {
+    padding: 7px;
+  }
+  .intro > svg,
+  .welcomeAuth .hero > svg {
+    opacity: 0.55;
+  }
+}
+@media (max-width: 900px) {
+  .workspace .bar {
+    padding: 10px 4%;
+  }
+  .workspace nav .brand {
+    padding-bottom: 10px;
+  }
+}
+@media (max-width: 670px) {
+  body {
+    --gap: 14px;
+  }
+  .workspace .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+  .workspace .tiles .tile {
+    gap: 9px;
+  }
+  .workspace .tiles .tile b {
+    font-size: 21px;
+  }
+  .intro.welcome,
+  .welcomeAuth .hero {
+    padding: 20px;
+  }
+  .intro > svg,
+  .welcomeAuth .hero > svg {
+    opacity: 0.17;
+    width: 100%;
+  }
+  .intro h1 {
+    max-width: 100%;
+  }
+  h1 {
+    font-size: 23px;
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .crumb,
+  .jobCell {
+    display: none;
+  }
+  .desk main {
+    padding-top: 16px;
+  }
+  .workspace .bar {
+    flex-wrap: nowrap;
+  }
+  .bar strong {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .finder {
+    padding: 9px;
+    flex: none;
+  }
+  .intro button {
+    padding: 10px;
+  }
+  .head,
+  .briefing table th,
+  .workspace .briefing table td {
+    padding: 12px 10px;
+  }
+  .head h2 {
+    font-size: 16px;
+  }
+  .face {
+    width: 30px;
+    height: 30px;
+  }
+  .identity {
+    gap: 7px;
+  }
+  .briefing .link {
+    font-size: 12px;
+  }
+  .briefing .link svg {
+    display: none;
+  }
+  .panel.pad,
+  .clientCard {
+    padding: 16px;
+  }
+  .dialog,
+  dialog:not(.mobileMenu) {
+    padding: 16px;
+  }
+  .welcomeAuth {
+    padding: 16px 0;
+  }
+  .workspace td .compact {
+    min-width: 110px;
+  }
+}
+@media (max-width: 400px) {
+  .intro .row.wrap {
+    gap: 5px;
+  }
+  .intro button {
+    padding: 9px 7px;
+    font-size: 12px;
+  }
+  .workspace .briefing table td {
+    padding: 10px 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Keep client names, role actions and metric tints legible in narrow cards. */
+.workspace .tiles .tile [data-tint="1"] {
+  background: #eae6fa;
+  color: inherit;
+}
+.workspace .tiles .tile [data-tint="2"] {
+  background: #ffedd9;
+  color: inherit;
+}
+.workspace .tiles .tile [data-tint="3"] {
+  background: #dfedff;
+  color: inherit;
+}
+.workspace nav .person {
+  gap: 8px;
+}
+.workspace nav .person .end {
+  width: 14px;
+}
+@media (min-width: 901px) and (max-height: 815px) {
+  .workspace nav {
+    padding-block: 15px;
+    gap: 3px;
+  }
+  .workspace nav .brand {
+    padding-bottom: 16px;
+  }
+  .workspace nav button {
+    height: 40px;
+  }
+  .navSection {
+    margin-block: 12px 3px;
+  }
+}
+.welcomeAuth .hero h1,
+.welcomeAuth .hero p {
+  display: block;
+}
+.welcomeAuth .hero p {
+  margin-bottom: 0;
+}
+.welcomeAuth .brand {
+  justify-content: flex-start;
+}
+.welcomeAuth .hero h1 {
+  font-size: 23px;
+}
+.listings .jobrow {
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 10px;
+  padding: 18px;
+}
+.listings .jobrow .pill {
+  justify-self: end;
+}
+.listings .jobrow button svg {
+  display: none;
+}
+.listings .jobrow button {
+  padding: 6px 2px;
+}
+.briefing .identity {
+  padding: 2px;
+}
+.workspace td .reviewAction {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+}
+.workspace td .reviewAction svg {
+  width: 16px;
+}
+.workspace table .experience {
+  display: block;
+}
+main[data-view="Interviews"] .entry {
+  border-left: 3px solid #7fb6a6;
+  padding-left: 16px;
+  margin: 14px 0;
+}
+.reportList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+main[data-view="Reports"] .reportList .entry {
+  border: 1px solid var(--b);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.reportList h3 {
+  margin-top: 0;
+}
+.reportList button {
+  display: inline-flex;
+  margin: 12px 8px 0 0;
+}
+@media (max-width: 670px) {
+  .intro > svg,
+  .welcomeAuth .hero > svg {
+    opacity: 0.14;
+  }
+  .workspace td .reviewAction svg {
+    display: none;
+  }
+}

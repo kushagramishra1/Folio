@@ -12,6 +12,7 @@ export type Receipt = {
 };
 type Item = { file: File; error?: string };
 type Props = {
+  createJob: () => void;
   textOnly: boolean;
   org: string;
   roles: { id: string; client: string; version: string; label: string }[];
@@ -22,6 +23,7 @@ type Props = {
   lock: (value: boolean) => void;
 };
 export function Bulk({
+  createJob,
   textOnly,
   org,
   roles,
@@ -170,6 +172,20 @@ export function Bulk({
       <fieldset disabled={running} className="bulkFields">
         <div className="row wrap">
           <h3>1. Select jobs · {selected.length} selected</h3>
+          {!total && !accepted.length && (
+            <button type="button" className="link" onClick={createJob}>
+              Create job
+            </button>
+          )}
+          {selected.length > 0 && (query || client) && (
+            <button
+              type="button"
+              disabled={!!accepted.length}
+              onClick={() => select([])}
+            >
+              Clear selection
+            </button>
+          )}
           {visible.length > 0 && visible.length <= 20 && (
             <button
               disabled={!!accepted.length}
